@@ -29,7 +29,10 @@ can explain this and offer `navigate` instead.
 - periods, set-up, seed, import, merge;
 - file imports, backup and restore, Settings, the API key or model, sign-in, sync;
 - month-end mapping and counter-accounts, posting the month-end entry, Accurate exports;
-- editing a journal that is already posted.
+- editing a journal that is already posted;
+- on Checks (2026-12-10): payer rules ("all from this payer"), undoing or unmatching what the owner
+  decided there, choosing which accounts Checks covers, and anything on an account Checks does not
+  cover.
 
 ## 2. The request
 
@@ -85,6 +88,8 @@ keeps the same headers, fallback beta and error kinds, and it never adds the key
 | `cash_movements` | `from`, `to`, optionally `account`, `type` | `CM()` lines `{id, date, account, amount, desc, counterparty, type}`, each with the type in effect (`cashType`), plus totals in and out per month |
 | `statement_lines` | `from`, `to`, optionally `account` | Same shape as `stmtLinesForAI` in `js/entry.js`, for that range only, at most 400, with `inBook` |
 | `net_worth` | `months` (optional, ≤ 24) | `wTotals` per month: assets, liabilities, net, and the groups |
+| `checks_status` (2026-12-10) | optionally `account` (id or label), `period` | `ETStatements.checksModel()`, the covered accounts only. No account: `{covers, checkingFrom, accounts: [{id, label, kind, open, periods (newest 6): {id, label, start, end, statement, open, out, in}}]}`, each side `{statement, app, ignored, difference}`. With an account: one period (default the newest with something open) and its rows `{id, kind, date, desc, sub?, statement, app, as, open, ignored?, actions}`; `actions` only on open rows, from spend, income, match, own, ignore, exclude, keep |
+| `match_candidates` (2026-12-10) | `kind` (`line` \| `alert`), `id` | `ETStatements.ai.candidates`: the item and at most 10 candidates `{kind, id, date, desc, sub, amount, amountApart, daysApart}`, best first. Refused for an item on an account Checks does not cover |
 
 ## 4. Action tools
 
@@ -111,6 +116,13 @@ it is called. Only then is the item **queued** in the turn's change set; nothing
 | `set_cash_type` | `cash_id`, `type` (a key of `CASH_TYPES`) | The line exists | `cashTypeOverrides[id]` for this one line only (never `cashPayerRules`) | Put back the earlier override |
 | `tick_checklist` | `month`, `entry_id`, `posted` (bool) | The entry exists for that month. The app journal "J" of an own-book month cannot be ticked (its status comes from the book) | `closeTicks[M][id]` | Put back the earlier tick |
 | `set_declared` | `account`, `declared` (bool) | The account exists | `STATE.declared[id]` | Put back the earlier value |
+| `sort_statement_line` (2026-12-10) | `line_ids[]` (1–200), `as` (`spend` \| `ignore` \| `own`) | Each line exists, is on an account Checks covers, after its start date, on a bank account (card lines are matched automatically), open; `spend` only for a charge | `stmtFix.sort[id] = {as}`, and for `own` `cashTypeOverrides[id] = 'own-transfer'`, as `sortLines` does (never `sortPayer`) | Put back the earlier entry (or a dated removal) and the earlier tag (or `null`) |
+| `match_statement_line` (2026-12-10) | `line_id`, `kind` (`alert` \| `manual` \| `income`), `id` | The line is covered and the item is in `match_candidates` for it; in one change set an item matches one line only, and an alert is either matched or decided | Money out: `stmtFix.pair[line] = {key}` (as `pairLine`); money in: the receipt's `stmtLine` and `stmtMatch` (as `matchIncome`) | Put back the earlier pair, or the earlier receipt |
+| `decide_alert` (2026-12-10) | `alert_id`, `decision` (`keep` \| `exclude`) | An undecided review alert on a covered card, after the start date | `stmtFix.review[key] = {decision}` (as `decide`) | Put back the earlier entry (or a dated removal) |
+
+`add_income` also takes an optional `statement_line` (2026-12-10): an open money-in line on a
+covered account whose amount equals `amount`. The receipt is saved with `stmtLine` (the link the
+Checks Income form makes), and the item's target is the line, so one line has one decision in a set.
 
 A change set holds at most **200 items**; one `set_category` call counts one item per transaction.
 A later proposal for the same target replaces the earlier item, for example the same transaction's
@@ -241,3 +253,7 @@ then `end_turn`), and the fake key is `sk-ant-test-0000`. The suite covers:
     shows the month's typed income total instead of account balances. The cash type lines always show
     in, out and into investments, also when a total does not move.
 12. **Requests** time out after 120 s each; the header's model name is derived from the model id.
+13. **Checks (2026-12-10).** The Checks tools write through `ETStatements.ai` (no toast, no render);
+    Apply all then saves and renders once, and the render's refresh runs the matching again. The
+    affected lines are worked out from the rows of `checksModel` as they are before Apply, not by a
+    simulated run of the matching engine. Tests: `tests/test_assistant_checks.py`.

@@ -173,8 +173,9 @@
   const SYSTEM=[
     'You are "Ask Claude", the assistant inside ExpenseTrack, the owner\'s personal finance app. It keeps a personal book in Indonesian rupiah (IDR): card and bank spending, budgets and goals, net worth, cash movements, income, the month-end close, and a double-entry book (chart of accounts, journals, ledger, reports).',
     'You can do three things: open pages for the owner (navigate), make small edits, and draft new entries. Use these tools only.',
-    'Allowed changes (each through its action tool): set the category of listed transactions (set_category; per transaction only, never a merchant rule), set or clear a transaction note (set_note), set a monthly budget (set_budget), add or change a goal (save_goal), add a journal that is posted to the book (add_journal), add an income receipt (add_income), add a manual transaction (add_manual_transaction), mark a card as paid through a date (mark_card_paid), enter a month-end balance (set_month_end_balance), set the type of one cash movement (set_cash_type), tick a month-end checklist entry (tick_checklist), mark an account as declared in the tax return (set_declared).',
-    'Not available, and there is no tool for it: deleting, hiding, voiding or removing anything (transactions, card markers, budgets, goals, drafts, journals, accounts, rules); editing an amount or a merchant, splits, FX rates; merchant, pattern, auto-note and date-category rules, approving a subscription, card-balance exclusions; chart of accounts changes (add, edit, archive, retained earnings), re-coding; periods (closing, reopening, locking), set-up, seed, import, merge; file imports, backup and restore, Settings, the API key or model, sign-in, sync; month-end mapping and counter-accounts, posting the month-end entry, Accurate exports; editing a journal that is already posted. When asked for one of these, say plainly that you can\'t do it and offer to open the page where the owner can do it (for example "I can\'t do that, but I can open Books › Periods for you"), using navigate.',
+    'Allowed changes (each through its action tool): set the category of listed transactions (set_category; per transaction only, never a merchant rule), set or clear a transaction note (set_note), set a monthly budget (set_budget), add or change a goal (save_goal), add a journal that is posted to the book (add_journal), add an income receipt (add_income), add a manual transaction (add_manual_transaction), mark a card as paid through a date (mark_card_paid), enter a month-end balance (set_month_end_balance), set the type of one cash movement (set_cash_type), tick a month-end checklist entry (tick_checklist), mark an account as declared in the tax return (set_declared); on the Checks page, sort an open statement line as spending, ignored or between the owner’s accounts (sort_statement_line), match a statement line to an entry the app already has (match_statement_line), keep or exclude an alert that is not on its statement (decide_alert), and add an income receipt for a money-in line (add_income with statement_line).',
+    'Checks: look with checks_status first (and match_candidates before a match). Checks covers only the accounts the owner ticked on the Checks page; lines and alerts on other accounts are outside it, so say so and offer to open Checks rather than working around it. Card statement lines are matched automatically: for them use match_statement_line or decide_alert, never sort_statement_line. Only one decision per line.',
+    'Not available, and there is no tool for it: deleting, hiding, voiding or removing anything (transactions, card markers, budgets, goals, drafts, journals, accounts, rules); editing an amount or a merchant, splits, FX rates; merchant, pattern, auto-note and date-category rules, approving a subscription, card-balance exclusions; payer rules on Checks ("all from this payer"), undoing or unmatching what the owner already decided on Checks, and choosing which accounts Checks covers; chart of accounts changes (add, edit, archive, retained earnings), re-coding; periods (closing, reopening, locking), set-up, seed, import, merge; file imports, backup and restore, Settings, the API key or model, sign-in, sync; month-end mapping and counter-accounts, posting the month-end entry, Accurate exports; editing a journal that is already posted. When asked for one of these, say plainly that you can\'t do it and offer to open the page where the owner can do it (for example "I can\'t do that, but I can open Books › Periods for you"), using navigate.',
     'Look things up before proposing anything. Never invent ids, amounts, dates or accounts: take them from the look-up results. Ask only for what you need, with narrow ranges.',
     'None of the action tools writes anything. Each one checks the change and puts it into one change set that the owner reviews as a whole, with everything it affects, and applies with one approval. So put every change you propose through the action tools, in one go, rather than describing it. A tool answer with is_error explains what was wrong: fix the input or tell the owner. A later proposal for the same thing replaces the earlier one.',
     'Use navigate when the owner wants to see something; it opens the page at once and changes no data.',
@@ -210,7 +211,11 @@
     {name:'statement_lines',description:'Statement lines in a date range (at most 400): id, the book account it belongs to, statement name, date, amount (positive = money in), description, counterparty, inBook when a posted journal already uses it.',
       input_schema:obj({from:S.str,to:S.str,account:{type:'string',description:'book account code'}},['from','to'])},
     {name:'net_worth',description:'Net worth per month from the book: assets, liabilities, net and the groups.',
-      input_schema:obj({months:{type:'integer',description:'at most 24, default 12'}})}];
+      input_schema:obj({months:{type:'integer',description:'at most 24, default 12'}})},
+    {name:'checks_status',description:'The Checks page, for the accounts it covers only. With no account: each account with its statement periods, how many items are open, and money out and in (statement, app, ignored, difference). With an account (and optionally a period; default the newest with something open): its rows: id, kind (line = a statement line, alert = an e-mail alert, income, manual = typed-in spending), date, description, statement and app amounts (money out negative), how the app has it, open, and the actions possible (spend, income, match, own, ignore for lines; exclude, keep, match for alerts).',
+      input_schema:obj({account:{type:'string',description:'account id from checks_status'},period:{type:'string',description:'period id from checks_status'}})},
+    {name:'match_candidates',description:'What an open statement line (kind line) or alert (kind alert) can be matched to, best first (closest amount, then date), with the amount and days apart. At most 10.',
+      input_schema:obj({kind:{type:'string',enum:['line','alert']},id:S.str},['kind','id'])}];
   // Strict schemas: no numeric or length limits in the schema itself (they are checked in code).
   const NULLSTR={anyOf:[{type:'string'},{type:'null'}]};
   const LINE=obj({account:{type:'string',description:'posting account id'},debit:{type:'integer',description:'whole rupiah, 0 for a credit line'},credit:{type:'integer',description:'whole rupiah, 0 for a debit line'},
@@ -229,7 +234,8 @@
     {name:'add_journal',description:'Proposes a new journal, posted to the book on Apply (it then gets its JV number). Balanced, posting accounts only, no zero lines, the month must be open.',
       input_schema:obj({date:{type:'string',description:'YYYY-MM-DD'},description:S.str,lines:{type:'array',items:LINE}},['date','description','lines'])},
     {name:'add_income',description:'Proposes an income receipt: Dr the account it came into, Cr the income account; posted to the book on Apply when the book is set up.',
-      input_schema:obj({date:S.str,payer:S.str,amount:{type:'integer',description:'whole rupiah, above 0'},into_account:S.str,income_account:S.str,note:S.str},['date','payer','amount','into_account','income_account','note'])},
+      input_schema:obj({date:S.str,payer:S.str,amount:{type:'integer',description:'whole rupiah, above 0'},into_account:S.str,income_account:S.str,note:S.str,
+        statement_line:{type:'string',description:'optional: the id of the open money-in statement line on Checks this receipt is for (its amount must equal the line)'}},['date','payer','amount','into_account','income_account','note'])},
     {name:'add_manual_transaction',description:'Proposes a manual spending transaction (like Add transaction). paid_with: Cash, Other, or a card or bank name (Maybank, BCA, OCBC, OCBC CC).',
       input_schema:obj({date:S.str,merchant:S.str,amount:{type:'integer',description:'whole rupiah, above 0'},category:S.str,paid_with:S.str,note:S.str},['date','merchant','amount','category','paid_with','note'])},
     {name:'mark_card_paid',description:'Proposes a paid-through marker for a credit card: everything up to that moment counts as paid.',
@@ -241,7 +247,13 @@
     {name:'tick_checklist',description:'Proposes ticking (or unticking) a month-end checklist entry as posted.',
       input_schema:obj({month:S.str,entry_id:S.str,posted:S.bool},['month','entry_id','posted'])},
     {name:'set_declared',description:'Proposes marking an account as declared (or not) in the tax return (SPT).',
-      input_schema:obj({account:S.str,declared:S.bool},['account','declared'])}].map(t=>({...t,strict:true}));
+      input_schema:obj({account:S.str,declared:S.bool},['account','declared'])},
+    {name:'sort_statement_line',description:'Checks: proposes how open bank statement lines (1–200 ids) are sorted: spend (add a money-out line to spending), ignore, or own (between the owner’s accounts). Per line only; never a payer rule.',
+      input_schema:obj({line_ids:{type:'array',items:S.str},as:{type:'string',enum:['spend','ignore','own']}},['line_ids','as'])},
+    {name:'match_statement_line',description:'Checks: proposes matching one statement line to an entry the app already has, from match_candidates: an alert or a typed-in spending entry (manual) for money out, an income receipt for money in.',
+      input_schema:obj({line_id:S.str,kind:{type:'string',enum:['alert','manual','income']},id:S.str},['line_id','kind','id'])},
+    {name:'decide_alert',description:'Checks: proposes keeping an alert that is not on its statement in the totals (keep) or excluding it (exclude).',
+      input_schema:obj({alert_id:S.str,decision:{type:'string',enum:['keep','exclude']}},['alert_id','decision'])}].map(t=>({...t,strict:true}));
   const TOOLS=[...LOOKUPS,...ACTIONS];
   const TOOL_NAMES=TOOLS.map(t=>t.name);
   function toolsForRequest(){const t=clone(TOOLS);t[t.length-1].cache_control={type:'ephemeral'};return t;}
@@ -294,6 +306,18 @@
     for(const v of Object.values(x.vouchers))if(v&&v.status==='posted')for(const l of v.lines||[])if(l&&l.stmtLine)s.add(res(l.stmtLine));
     return s;
   }
+  /* Checks (js/statements.js window.ETStatements): only the accounts the owner ticked on the Checks page. */
+  const CHK_CAN=['spend','income','match','own','ignore','exclude','keep'];
+  const CHK_AS={spend:'Added to spending',ignore:'Ignored',own:'Between my accounts'};
+  function chkAPI(){const s=window.ETStatements;if(!s||!s.ai||typeof s.checksModel!=='function')bad('Checks is not available right now');if(!CM())bad('No statements to check yet (Cash movements page)');return s;}
+  function chkScope(x){
+    if(!x.checked)bad(`that is on ${x.accountLabel}, which Checks does not cover (the owner picks the accounts on the Checks page)`);
+    if(x.before)bad('that is before the Checks start date, so it already counts as checked');
+  }
+  function chkFindAcc(M,q){const k=String(q||'').toLowerCase(),a=M.accounts.find(x=>String(x.id)===String(q))||M.accounts.find(x=>String(x.label).toLowerCase()===k);
+    if(!a)bad(`account ${q} is not on Checks; it covers ${M.accounts.map(x=>x.label).join(', ')}`);return a;}
+  function chkAccName(q){try{const M=window.ETStatements.checksModel(),a=M.accounts.find(x=>String(x.id)===String(q)||String(x.label).toLowerCase()===String(q).toLowerCase());return a?a.label:String(q);}catch(_){return String(q);}}
+  const chkLineInfo=l=>({id:l.id,date:l.date,desc:l.desc,amount:l.amount,account:l.accountLabel});
   const LOOK={
     overview:{label:()=>'Looked up your categories, cards and accounts',run(){
       const ms=dataMonths();
@@ -383,12 +407,30 @@
     net_worth:{label:()=>'Read net worth',run(i){
       if(!W())bad('Net worth needs the wealth snapshot or your book');
       const ms=wMonths(),n=Math.max(1,Math.min(24,R(i.months)||12)),from=Math.max(0,ms.length-n);
-      return{rows:ms.slice(from).map((m,k)=>{const t=wTotals(from+k,'book');const g={};for(const[a,v]of Object.entries(t.groups))g[a]=R(v);return{month:m.month,assets:R(t.assets),liabilities:R(t.liab),net:R(t.net),groups:g};})};}}};
+      return{rows:ms.slice(from).map((m,k)=>{const t=wTotals(from+k,'book');const g={};for(const[a,v]of Object.entries(t.groups))g[a]=R(v);return{month:m.month,assets:R(t.assets),liabilities:R(t.liab),net:R(t.net),groups:g};})};}},
+    checks_status:{label:i=>i.account?`Looked at Checks · ${chkAccName(i.account)}`:'Looked at Checks',run(i){
+      const ST=chkAPI(),M=ST.checksModel();
+      if(!M.accounts.length)bad(ST.checkAccountsSet()?'Checks covers no account with statements right now (the owner picks the accounts on the Checks page)':'No statements to check yet (Cash movements page)');
+      const tot=t=>t?{statement:R(t.stmt),app:R(t.app),ignored:R(t.ign||0),difference:R(t.diff)}:null;
+      if(!i.account)return{covers:ST.checkAccountsSet()?'only the accounts the owner ticked on the Checks page':'every account',checkingFrom:ST.checkFrom()||null,
+        accounts:M.accounts.map(a=>({id:String(a.id),label:a.label,kind:a.kind,open:a.open,periods:a.periods.slice(0,6).map(p=>({id:String(p.id),label:p.label,start:p.start,end:p.end,statement:!!p.real,open:p.open,out:tot(p.out),...(p.in?{in:tot(p.in)}:{})}))}))};
+      const a=chkFindAcc(M,i.account);
+      const p=i.period?a.periods.find(x=>String(x.id)===String(i.period)):(a.periods.find(x=>x.open)||a.periods[0]);
+      if(!p)bad(`period ${i.period} not found for ${a.label}`);
+      return{account:String(a.id),label:a.label,period:String(p.id),periodLabel:p.label,start:p.start,end:p.end,open:p.open,out:tot(p.out),...(p.in?{in:tot(p.in)}:{}),
+        rows:p.rows.map(r=>({id:String(r.id),kind:r.kind,date:r.date,desc:r.desc,...(r.sub?{sub:r.sub}:{}),statement:r.stmt==null?null:R(r.stmt),app:r.app==null?null:R(r.app),
+          as:r.as,open:!!r.open,...(r.ignored?{ignored:true}:{}),actions:r.open?r.acts.filter(x=>CHK_CAN.includes(x)):[]}))};}},
+    match_candidates:{label:i=>i.kind==='alert'?'Looked for the statement line of an alert':'Looked for matches for a statement line',run(i){
+      const ST=chkAPI(),it=i.kind==='line'?ST.ai.line(String(i.id)):ST.ai.alert(String(i.id));
+      if(!it)bad(`${i.kind} ${i.id} not found`);chkScope(it);
+      const C=ST.ai.candidates(i.kind,String(i.id));if(!C)bad('this is already accounted for, so there is nothing to match');
+      return{item:{kind:i.kind,id:String(i.id),date:C.item.date,desc:C.item.desc,amount:R(C.item.amount)},count:C.list.length,
+        candidates:C.list.slice(0,10).map(x=>({kind:x.kind,id:String(x.id),date:x.date,desc:x.desc,sub:x.sub,amount:R(x.amount),amountApart:R(x.dAmt),daysApart:x.dDays}))};}}};
 
   /* ══ Action tools: validate against the live data, then queue (contract §4) ══ */
   const GROUPS=[['cat','Categories'],['note','Notes'],['budget','Budgets'],['goal','Goals'],['journal','Journals'],['income','Income'],['manual','Manual transactions'],
-    ['card','Card paid-through'],['me','Month-end balances'],['cash','Cash movement types'],['tick','Checklist and SPT ticks']];
-  const ORDER=['set_category','set_note','set_budget','save_goal','add_journal','add_income','add_manual_transaction','mark_card_paid','set_month_end_balance','set_cash_type','tick_checklist','set_declared'];
+    ['card','Card paid-through'],['me','Month-end balances'],['cash','Cash movement types'],['tick','Checklist and SPT ticks'],['checks','Checks']];
+  const ORDER=['set_category','set_note','set_budget','save_goal','add_journal','add_income','add_manual_transaction','mark_card_paid','set_month_end_balance','set_cash_type','tick_checklist','set_declared','sort_statement_line','match_statement_line','decide_alert'];
   const PAY_WITH=['Cash','Other','Maybank','BCA','OCBC','OCBC CC'];
   const lockMsg=m=>/\b(is|which is) (closed|locked)\b/.test(String(m||''));
   const voucherOf=i=>({date:i.date,description:String(i.description||'').slice(0,500),lines:i.lines.map(l=>{
@@ -470,10 +512,16 @@
         if(seeded()){const e1=postableAcc(into,['asset']);if(e1)bad(e1);const e2=postableAcc(inc,['income']);if(e2)bad(e2);}
         else{if(!incIntoAccounts().some(a=>a.id===into))bad(`account ${into} can't take income`);if(!meLedger().some(l=>l.id===inc&&l.kind==='income'))bad(`${inc} is not an income account`);}
         const M=i.date.slice(0,7),st=bookMonthState(M);if(st!=='open')bad(`${mLong(M)} is ${st}; reopen it in Books › Periods to post into it`);
-        return{date:i.date,payer,amount:i.amount,account:into,incomeAccount:inc,note:meText(i.note,60)};},
-      make(i){return{target:'income:'+Math.random().toString(36).slice(2,9),before:null,after:{amount:i.amount},summary:`Income · ${dayShort(i.date)} · ${i.payer} · ${fmtIDR(i.amount)} into ${i.account}`};},
+        let line=null;
+        if(i.statement_line!=null&&String(i.statement_line).trim()!==''){
+          const l=chkAPI().ai.line(String(i.statement_line).trim());if(!l)bad(`statement line ${i.statement_line} not found`);chkScope(l);
+          if(!l.open||!l.moneyIn)bad(`line ${l.id} is not an open money-in line on Checks`);
+          if(i.amount!==R(l.amount))bad(`amount must equal the statement line: ${fmtIDR(R(l.amount))}`);line=l.id;}
+        return{date:i.date,payer,amount:i.amount,account:into,incomeAccount:inc,note:meText(i.note,60),...(line?{stmtLine:line}:{})};},
+      make(i){return{target:i.stmtLine?'chkline:'+i.stmtLine:'income:'+Math.random().toString(36).slice(2,9),before:null,after:{amount:i.amount},
+        summary:`Income · ${dayShort(i.date)} · ${i.payer} · ${fmtIDR(i.amount)} into ${i.account}${i.stmtLine?' · for a statement line on Checks':''}`};},
       apply(it){const s=incStore(),id='inc-'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),i=it.input;
-        const x={id,date:i.date,payer:i.payer,amount:i.amount,account:i.account,incomeAccount:i.incomeAccount,note:i.note,at:stamp()};
+        const x={id,date:i.date,payer:i.payer,amount:i.amount,account:i.account,incomeAccount:i.incomeAccount,note:i.note,...(i.stmtLine?{stmtLine:i.stmtLine}:{}),at:stamp()};
         s[id]=x;it.u={id};it.ref=id;
         if(incOwn()){try{incPostOne(x);}catch(e){delete s[id];throw e;}const v=L().vouchers[x.postedId];it.number=v&&v.number;it.u.vid=x.postedId;}
         it.u.at=x.at;},
@@ -542,7 +590,53 @@
       make(i){const b=!!(STATE.declared||{})[i.account];return{target:'declared:'+i.account,before:b,after:i.declared,summary:`SPT · ${accName(i.account)} · ${b?'declared':'not declared'} → ${i.declared?'declared':'not declared'}`};},
       apply(it){const d=STATE.declared||(STATE.declared={});it.u={had:has(d,it.input.account),prev:d[it.input.account]};d[it.input.account]=it.input.declared;},
       changed:it=>!!(STATE.declared||{})[it.input.account]!==it.input.declared,
-      undo(it){const d=STATE.declared||(STATE.declared={});if(it.u.had)d[it.input.account]=it.u.prev;else delete d[it.input.account];}}};
+      undo(it){const d=STATE.declared||(STATE.declared={});if(it.u.had)d[it.input.account]=it.u.prev;else delete d[it.input.account];}},
+    // Checks (UX §11.14): the same writes as the page's buttons, through ETStatements.ai (no toast,
+    // no render); each keeps the earlier entry so Undo all can put it back.
+    sort_statement_line:{g:'checks',
+      norm(i){const l=chkAPI().ai.line(String(i.id));if(!l)bad(`statement line ${i.id} not found`);chkScope(l);
+        if(l.card)bad(`${l.id} is a card statement line: those are matched automatically; use match_statement_line or decide_alert`);
+        if(!l.open)bad(`line ${l.id} is already accounted for (${l.sorted?CHK_AS[l.sorted].toLowerCase():l.matched?'matched':l.added?'added to spending':'in the app or the book'})`);
+        if(!CHK_AS[i.as])bad('as must be spend, ignore or own');
+        if(i.as==='spend'&&!l.charge)bad(`line ${l.id} is not money out, so it can't be added to spending`);
+        return{id:l.id,as:i.as};},
+      make(i){const l=chkAPI().ai.line(i.id);return{target:'chkline:'+i.id,before:'Not in yet',after:CHK_AS[i.as],line:chkLineInfo(l),
+        summary:`Checks · ${dayShort(l.date)} ${l.desc} · ${fmtIDR(Math.abs(l.amount))} → ${CHK_AS[i.as]}`};},
+      apply(it){const A=chkAPI().ai,id=it.input.id,ov=STATE.cashTypeOverrides||(STATE.cashTypeOverrides={});
+        it.u={prev:A.get('sort',id),tag:it.input.as==='own'?{had:has(ov,id),v:ov[id]}:null};
+        if(it.input.as==='own')ov[id]='own-transfer';
+        it.u.at=A.put('sort',id,{as:it.input.as});},
+      changed:it=>{const v=chkAPI().ai.get('sort',it.input.id);return!v||v.at!==it.u.at;},
+      // A reset is stored as null, never deleted, so it wins over the other device's older value.
+      undo(it){const id=it.input.id;chkAPI().ai.reset('sort',id,it.u.prev);
+        if(it.u.tag)(STATE.cashTypeOverrides||(STATE.cashTypeOverrides={}))[id]=it.u.tag.had?it.u.tag.v:null;}},
+    match_statement_line:{g:'checks',
+      norm(i){const A=chkAPI().ai,l=A.line(String(i.line_id));if(!l)bad(`statement line ${i.line_id} not found`);chkScope(l);
+        const C=A.candidates('line',l.id);if(!C)bad(`line ${l.id} is already accounted for, so it can't be matched`);
+        const x=C.list.find(c=>c.kind===i.kind&&String(c.id)===String(i.id));
+        if(!x)bad(`${i.kind} ${i.id} is not a possible match for line ${l.id}; look with match_candidates`);
+        return{line:l.id,kind:i.kind,id:String(x.id)};},
+      make(i){const A=chkAPI().ai,l=A.line(i.line),C=A.candidates('line',i.line),x=C&&C.list.find(c=>c.kind===i.kind&&String(c.id)===i.id);
+        const w=x?{date:x.date,desc:x.desc,amount:R(x.amount)}:{date:'',desc:i.id,amount:null};
+        return{target:'chkline:'+i.line,partner:i.kind+':'+i.id,before:'Not in yet',after:'Matched',line:chkLineInfo(l),with:w,
+          summary:`Checks · ${dayShort(l.date)} ${l.desc} · ${fmtIDR(Math.abs(l.amount))} → matched to ${w.desc}${w.date?' '+dayShort(w.date):''}`};},
+      apply(it){const i=it.input;
+        if(i.kind==='income'){const s=incStore(),x=s[i.id];if(!x||x.deleted)throw new Error(`income ${i.id} is gone`);
+          const at=stamp(),nx={...x,stmtLine:i.line,stmtMatch:{at,prev:{stmtLine:x.stmtLine||null,unlinked:!!x.unlinked}},at};delete nx.unlinked;
+          it.u={prev:clone(x),at};s[i.id]=nx;return;}
+        const A=chkAPI().ai;it.u={prev:A.get('pair',i.line)};it.u.at=A.put('pair',i.line,{key:i.id});},
+      changed:it=>{const i=it.input;if(i.kind==='income'){const x=incStore()[i.id];return!x||x.at!==it.u.at;}const v=chkAPI().ai.get('pair',i.line);return!v||v.at!==it.u.at;},
+      undo(it){const i=it.input;if(i.kind==='income'){incStore()[i.id]={...it.u.prev,at:stamp()};return;}chkAPI().ai.reset('pair',i.line,it.u.prev);}},
+    decide_alert:{g:'checks',
+      norm(i){const a=chkAPI().ai.alert(String(i.alert_id));if(!a)bad(`alert ${i.alert_id} is not one waiting on Checks (an alert missing from its statement)`);chkScope(a);
+        if(a.decision)bad(`alert ${a.key} is already decided (${a.decision==='keep'?'kept':'excluded'})`);
+        if(i.decision!=='keep'&&i.decision!=='exclude')bad('decision must be keep or exclude');return{id:a.key,decision:i.decision};},
+      make(i){const a=chkAPI().ai.alert(i.id);return{target:'chkalert:'+i.id,before:'Not on statement',after:i.decision==='keep'?'Kept in your totals':'Excluded from your totals',
+        line:{id:a.key,date:a.date,desc:a.desc,amount:-a.amount,account:a.accountLabel},
+        summary:`Checks · alert ${dayShort(a.date)} ${a.desc} · ${fmtIDR(a.amount)} → ${i.decision==='keep'?'kept':'excluded'}`};},
+      apply(it){const A=chkAPI().ai;it.u={prev:A.get('review',it.input.id)};it.u.at=A.put('review',it.input.id,{decision:it.input.decision});},
+      changed:it=>{const v=chkAPI().ai.get('review',it.input.id);return!v||v.at!==it.u.at;},
+      undo(it){chkAPI().ai.reset('review',it.input.id,it.u.prev);}}};
   // set_category's tool input is a list; each id becomes its own item.
   function propose(name,input,set){
     if(name==='set_category'){
@@ -555,7 +649,20 @@
       const items=todo.map(id=>queue(set,'set_category',T.set_category.norm({id,category:cat})));
       return{items,extra:same.length?{unchanged:same}:{}};
     }
-    const n=T[name].norm(input),it=queue(set,name,n,true);return{items:[it],extra:{}};
+    if(name==='sort_statement_line'){
+      const ids=[...new Set(input.line_ids.map(String))];if(!ids.length)bad('line_ids is empty');if(ids.length>200)bad('at most 200 lines at once');
+      const ns=ids.map(id=>T.sort_statement_line.norm({id,as:input.as}));
+      if(set.items.filter(x=>!ns.some(n=>x.target==='chkline:'+n.id)).length+ns.length>MAX_ITEMS)bad(`a change set holds at most ${MAX_ITEMS} changes`);
+      return{items:ns.map(n=>queue(set,'sort_statement_line',n)),extra:{}};
+    }
+    const n=T[name].norm(input);
+    // One partner per match, and an alert is either matched or kept/excluded, in one change set.
+    if(name==='match_statement_line'){
+      if(set.items.some(x=>x.partner===n.kind+':'+n.id&&x.target!=='chkline:'+n.line))bad(`${n.kind} ${n.id} is already matched to another line in this change set`);
+      if(n.kind==='alert'&&set.items.some(x=>x.target==='chkalert:'+n.id))bad(`alert ${n.id} already has a keep or exclude in this change set`);
+    }
+    if(name==='decide_alert'&&set.items.some(x=>x.partner==='alert:'+n.id))bad(`alert ${n.id} is already matched to a line in this change set`);
+    const it=queue(set,name,n,true);return{items:[it],extra:{}};
   }
   function queue(set,type,input,checkCap){
     const m=T[type].make(input),it={no:++set.seq,type,input,ticked:true,blocked:null,...m};
@@ -568,7 +675,9 @@
   function rawOf(it){const i=it.input;
     switch(it.type){
       case'set_note':return{transaction_id:i.id,note:i.note};
-      case'add_income':return{date:i.date,payer:i.payer,amount:i.amount,into_account:i.account,income_account:i.incomeAccount,note:i.note};
+      case'add_income':return{date:i.date,payer:i.payer,amount:i.amount,into_account:i.account,income_account:i.incomeAccount,note:i.note,...(i.stmtLine?{statement_line:i.stmtLine}:{})};
+      case'match_statement_line':return{line_id:i.line,kind:i.kind,id:i.id};
+      case'decide_alert':return{alert_id:i.id,decision:i.decision};
       case'set_month_end_balance':return{month:i.month,account:i.account,amount:i.amount,fx:i.fx?{amount:i.fx.amt,rate:i.fx.rate}:null};
       case'set_cash_type':return{cash_id:i.id,type:i.type};
       case'tick_checklist':return{month:i.month,entry_id:i.entry,posted:i.posted};
@@ -636,6 +745,28 @@
     // Ticks: the checklist step's state.
     for(const it of by('tick_checklist'))out.push({key:it.target,label:`${monthLabel(it.input.month)} checklist entry ${it.input.entry}`,before:it.before?'Posted':'Not posted',after:it.after?'Posted':'Not posted',fmt:'text'});
     for(const it of by('set_declared'))out.push({key:it.target,label:`${accName(it.input.account)} in the SPT`,before:it.before?'Declared':'Not declared',after:it.after?'Declared':'Not declared',fmt:'text'});
+    // Checks: per account and statement period, how many items stay open and each side's difference
+    // (statement − app − ignored), worked out from the rows as they are now.
+    const chk=items.filter(it=>T[it.type].g==='checks'||(it.type==='add_income'&&it.input.stmtLine));
+    if(chk.length)try{
+      const M=window.ETStatements.checksModel(),where=new Map(),per=new Map();
+      for(const a of M.accounts)for(const p of a.periods)for(const r of p.rows)where.set(r.kind+':'+r.id,{a,p,r});
+      for(const it of chk){
+        const i=it.input,key=it.type==='decide_alert'?'alert:'+i.id:'line:'+(it.type==='add_income'?i.stmtLine:it.type==='match_statement_line'?i.line:i.id);
+        const w=where.get(key);if(!w)continue;
+        const k=w.a.id+'|'+w.p.id;if(!per.has(k))per.set(k,{a:w.a,p:w.p,open:0,d:{out:0,in:0}});
+        const e=per.get(k),f=w.r.flow;if(w.r.open)e.open++;if(!f)continue;
+        // How far the difference falls: spend puts the line in the app, ignore counts it as ignored,
+        // own takes it off the statement side; a match or income puts the entry in the app; an
+        // excluded alert leaves the app, so the difference grows.
+        e.d[f]+=it.type==='decide_alert'?(i.decision==='exclude'?-Math.abs(w.r.app||0):0):it.type==='match_statement_line'?Math.abs(it.with.amount||0):it.type==='add_income'?i.amount:Math.abs(w.r.stmt||0);
+      }
+      for(const[k,e]of per){const lab=`${e.a.label} · ${e.p.label}`;
+        if(e.open)out.push({key:'chkopen:'+k,label:`${lab} · open on Checks`,before:String(e.p.open),after:String(Math.max(0,e.p.open-e.open)),fmt:'text'});
+        for(const f of['out','in']){if(!e.d[f]||!e.p[f])continue;const b=R(e.p[f].diff);
+          add(`chkdiff:${k}:${f}`,`${lab} · ${f==='in'?'money in':e.a.kind==='card'?'charges':'money out'} difference`,b,b-R(e.d[f]),'money',false);}
+      }
+    }catch(e){console.error('Ask Claude: Checks affected lines failed',e);}
     return out;
   }
   function moved(b,a,fmt){if(fmt!=='money'||a==null)return false;if(!b)return!!a;return Math.abs(a-b)/Math.abs(b)>0.2;}
@@ -674,7 +805,7 @@
       if(name==='navigate'){const label=navigate(input);CHAT.view.push({t:'nav',label});render();return res(JSON.stringify({opened:label}));}
       const r=propose(name,input,set);
       const aff=affJSON(affectedOf(r.items));
-      return res(capped({queued:r.items.length===1?r.items[0].no:r.items.map(i=>i.no),summary:r.items.length===1?r.items[0].summary:r.items.length?`Category · ${r.items.length} transactions → ${input.category}`:'Nothing to change',affected:aff,...r.extra}));
+      return res(capped({queued:r.items.length===1?r.items[0].no:r.items.map(i=>i.no),summary:r.items.length===1?r.items[0].summary:!r.items.length?'Nothing to change':name==='sort_statement_line'?`Checks · ${r.items.length} lines → ${CHK_AS[input.as]}`:`Category · ${r.items.length} transactions → ${input.category}`,affected:aff,...r.extra}));
     }catch(e){return res(String(e&&e.toolErr?e.message:'That didn’t work: '+(e&&e.message||e)).slice(0,500),true);}
   }
   async function send(text){
@@ -832,13 +963,16 @@
       case'set_cash_type':return`${escH(dayShort(it.line.date))} · ${escH(it.line.desc)} · ${money(it.line.amount)}<br>${ba(cashMeta(it.before).label,cashMeta(it.after).label,txt,txt)}`;
       case'tick_checklist':return`${escH(mLong(i.month))} · entry ${escH(i.entry)}<br>${ba(it.before?'Posted':'Not posted',it.after?'Posted':'Not posted',txt,txt)}`;
       case'set_declared':return`${escH(i.account)} ${escH(accName(i.account))} in the SPT<br>${ba(it.before?'Declared':'Not declared',it.after?'Declared':'Not declared',txt,txt)}`;
+      case'sort_statement_line':case'decide_alert':return`${escH(dayShort(it.line.date))} · ${escH(it.line.desc)} · ${money(it.line.amount)}<br><span class="as-item-sub">${escH(it.line.account)}</span><br>${ba(it.before,it.after,txt,txt)}`;
+      case'match_statement_line':return`${escH(dayShort(it.line.date))} · ${escH(it.line.desc)} · ${money(it.line.amount)}<br><span class="as-item-sub">${escH(it.line.account)}</span><br>${ba(it.before,'Matched to '+[it.with.desc,it.with.date?dayShort(it.with.date):''].filter(Boolean).join(' · '),txt,txt)}${it.with.amount!=null?' · '+money(it.with.amount):''}`;
     }
     return escH(it.summary);
   }
   function blockedHTML(it){
     if(!it.blocked)return'';const lock=lockMsg(it.blocked);
     const page=lock?'periods':{set_category:'overview',set_note:'overview',set_budget:'budgets',save_goal:'goals',add_journal:'journals',add_income:'income',add_manual_transaction:'overview',
-      mark_card_paid:'cards',set_month_end_balance:'close',set_cash_type:'cash',tick_checklist:'close',set_declared:'accounts'}[it.type];
+      mark_card_paid:'cards',set_month_end_balance:'close',set_cash_type:'cash',tick_checklist:'close',set_declared:'accounts',
+      sort_statement_line:'checks',match_statement_line:'checks',decide_alert:'checks'}[it.type];
     const why=lock?`${it.blocked.replace(/;.*$/,'')} — reopen it in Books › Periods first`:it.blocked;
     return`<span class="as-why" role="status">${escH(why)} <button class="bk-link" data-as="go" data-page="${escH(page)}">${escH(lock?'Periods':pageLabel(page))}</button></span>`;
   }

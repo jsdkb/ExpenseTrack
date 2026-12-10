@@ -183,6 +183,19 @@ no page itself: it extends built-in pages through hooks and computes what the Ch
   `HISTORY_START` bounds `sortState`, `checksModel`, `matchState` and `checkCounts`, and the
   `txnBadges` "Check" chip is dropped before it. `reconcile` ignores it: matching, statement
   additions and spending totals are the same with or without a start date.
+- **Accounts to check (2026-12-10).** `STATE.stmtFix.cfg.accounts` `{ids: [statement account ids], at}`
+  (a tombstone means every account; merged like every `stmtFix` entry; the ids come from the
+  statement file and are never in the code). `ETStatements.checkAccounts()` → every rupiah statement
+  account `{id, label, kind, on}`, banks first; `checkAccountsSet()` → whether a choice is stored;
+  `setCheckAccounts(ids)` (one Undo; unknown ids are dropped; none or every account stores the
+  tombstone, so a new account shows up by itself). An unticked account leaves `sortState` (through
+  `sortAccounts`), `checksModel`, `checkCounts`, `matchState`/`itemOf` (Match…) and the `txnBadges`
+  "Check" chip. `reconcile` ignores it, like the start date.
+- `ETStatements.ai` (for Ask Claude, docs/v5-assistant.md §4): `line(id)` → `{id, date, amount, desc,
+  account, accountLabel, card, checked, before, open, charge, moneyIn, sorted, matched, added}`;
+  `alert(key)` → `{key, account, accountLabel, checked, before, decision, date, desc, amount}`;
+  `candidates(kind, id)` = `matchCandidates(kind, id, {all: true})`; `get(sub, key)`, `put(sub, key,
+  val)` → its `at`, `reset(sub, key, prev)`: the page's writes to `stmtFix` with no toast and no render.
 - `ETStatements.checksModel()` → `{ambiguous, accounts: [{id, label, kind, open, periods: [{id, real,
   start, end, closed, label, status, diffs, linked, open, rows, out, in}]}]}`, rebuilt on every
   render. A period is a statement period, or a calendar month (`<account>|month:YYYY-MM`) for lines

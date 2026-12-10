@@ -340,6 +340,30 @@
     commit(date?`Checks start from ${dayLabel(date)} · everything before counts as checked`:'Checks cover your whole history again',s);
     return true;
   }
+  /* Accounts to check (owner 2026-12-10: Checks only for the accounts the owner picks). The ids live
+     in STATE.stmtFix.cfg.accounts = {ids:[…], at} (private, dated, merged like the other fixes; never
+     in this file). Unset or empty = every account. Like the start date it only narrows what the
+     Checks page lists and counts, the "Check" chip, Match… and Ask Claude's Checks tools: matching,
+     added lines and spending totals are left exactly as they are. */
+  function checkAccSet(){const e=((STATE.stmtFix||{}).cfg||{}).accounts;return live(e)&&Array.isArray(e.ids)&&e.ids.length?new Set(e.ids.map(String)):null;}
+  const checked=id=>{const s=checkAccSet();return!s||s.has(String(id));};
+  // Every rupiah statement account the owner can pick from (banks first), with its tick.
+  function checkAccChoices(){
+    const c=CM(),s=checkAccSet();
+    return[...((c&&c.accounts)||[])].filter(a=>a&&a.id&&(a.currency||'IDR')==='IDR')
+      .sort((a,b)=>cmp((a.kind||'account')==='card'?1:0,(b.kind||'account')==='card'?1:0)||cmp(a.label||a.id,b.label||b.id))
+      .map(a=>({id:a.id,label:a.label||a.id,kind:a.kind||'account',on:!s||s.has(String(a.id))}));
+  }
+  function setCheckAccounts(ids){
+    const all=new Set(checkAccChoices().map(a=>String(a.id)));
+    const list=[...new Set((ids||[]).map(String))].filter(id=>all.has(id));
+    // Ticking every account is the same as no choice: stored as "all" so a new account shows up.
+    const every=!list.length||list.length===all.size;
+    const s=snapshot([['cfg','accounts']]);
+    put('cfg','accounts',every?{deleted:true}:{ids:list});
+    commit(every?'Checks cover every account again':`Checks now cover ${list.length===1?accLabel(list[0]):list.length+' accounts'}`,s);
+    return true;
+  }
   const API={
     undoMatch(key){const m=findMatch(key);if(!m)return;const s=snapshot([['match',key]]);
       put('match',key,{stmtId:m.stmtId,line:m.line.id,amount:m.amount,off:true});commit('Back to the alert amount',s);},
@@ -375,9 +399,20 @@
     // Checks page (js/checks.js, UX §11.14): sort a statement line nothing accounts for yet.
     sortLine(id,as){return sortLines([id],as);},sortLines,unsortLine,sortPayer,unsortPayer,
     sortCandidates:()=>sortState().lines,checkCounts,checksModel:()=>checksModel(),payerCount,checkFrom:checkFromSet,setCheckFrom,
+    checkAccounts:checkAccChoices,checkAccountsSet:()=>!!checkAccSet(),setCheckAccounts,
     // Match by hand (round 3): candidates for an item, and the pair / unpair actions.
     matchCandidates,matchWith,pairLine,unpair,matchIncome,unmatchIncome,
     openStmt,openCheck,
+    // Ask Claude (js/assistant.js, docs/v5-assistant.md §4): the state of one line or alert, and one
+    // decision written with no toast and no render (the change set saves and renders once).
+    ai:{
+      line:id=>aiLine(id),alert:key=>aiAlert(key),
+      candidates:(kind,id)=>matchCandidates(kind,id,{all:true}),
+      get:(sub,key)=>{const v=fixMap(sub)[key];return v?JSON.parse(JSON.stringify(v)):null;},
+      put:(sub,key,val)=>{put(sub,key,val);return fixMap(sub)[key].at;},
+      reset:(sub,key,prev)=>{put(sub,key,live(prev)?{...prev}:{deleted:true});},
+      accLabel:id=>accLabel(id),
+    },
     // For tests and other modules (read-only).
     reconcile,strip,unapply,apply,calendar,linkFor,calendarRows:()=>calRows(),cycleDay,expectedNext,comingUp,LAG_DEFAULT,LATE_GRACE,WINDOW_PERIODS,last:()=>LAST,refresh,
   };
@@ -400,7 +435,7 @@
   // The accounts whose lines the owner sorts by hand: present in the statement file, not a card,
   // in rupiah. Shared by the listing (sortState) and the sheet (checksModel), so the counts and the
   // sheets always hold the same lines.
-  function sortAccounts(c){const m=new Map();for(const a of(c&&c.accounts)||[])if(a&&a.id&&(a.kind||'account')!=='card'&&(a.currency||'IDR')==='IDR')m.set(a.id,a);return m;}
+  function sortAccounts(c){const m=new Map();for(const a of(c&&c.accounts)||[])if(a&&a.id&&(a.kind||'account')!=='card'&&(a.currency||'IDR')==='IDR'&&checked(a.id))m.set(a.id,a);return m;}
   function sortState(){
     if(SORT)return SORT;
     const out={lines:[],sorted:[]},c=CM();
@@ -431,7 +466,7 @@
     out.lines.sort(order);out.sorted.sort((a,b)=>order(a.line,b.line));
     return SORT=out;
   }
-  function checkCounts(){const lines=sortState().lines.length,alerts=LAST.review.filter(r=>!r.decision&&!beforeChecks(txISO(r.t))).length;return{lines,alerts,open:lines+alerts};}
+  function checkCounts(){const lines=sortState().lines.length,alerts=LAST.review.filter(r=>!r.decision&&!beforeChecks(txISO(r.t))&&checked(r.account)).length;return{lines,alerts,open:lines+alerts};}
   // How many statement lines share this line's payer (for "all n from this payer").
   function payerCount(id){const l=lineOf(id),k=l?payerKey(l):'',c=CM();return k&&c?(c.txns||[]).filter(t=>payerKey(t)===k).length:0;}
 
@@ -465,7 +500,7 @@
     // rule is keyed by payer, not account, so it must never reach a card line).
     const sortable=sortAccounts(c);
     const ignored=l=>{if(!sortable.has(l.account))return false;const d=SF[l.id],k=payerKey(l),p=k?SP[k]:null;return(live(d)&&d.as==='ignore')||(live(p)&&p.as==='ignore');};
-    const accs=[...(c.accounts||[])].filter(a=>(a.currency||'IDR')==='IDR')
+    const accs=[...(c.accounts||[])].filter(a=>(a.currency||'IDR')==='IDR'&&checked(a.id))
       .sort((a,b)=>cmp((a.kind||'account')==='card'?1:0,(b.kind||'account')==='card'?1:0)||cmp(a.label||a.id,b.label||b.id));
     for(const a of accs){
       const card=(a.kind||'account')==='card',P=(per[a.id]||[]).filter(p=>!hs||p.end>=hs);
@@ -552,6 +587,19 @@
     return MODEL=out;
   }
   const lineOf=id=>{const c=CM();return c&&(c.txns||[]).find(t=>t.id===id)||null;};
+  // For Ask Claude: one statement line or one alert as the Checks page sees it.
+  function aiLine(id){
+    const l=lineOf(id);if(!l)return null;
+    const S=sortState(),srt=S.sorted.find(x=>x.line.id===l.id),hs=checkFrom();
+    return{id:l.id,date:l.date,amount:Math.round(l.amount),desc:lineName(l),account:l.account,accountLabel:accLabel(l.account),card:isCardAcc(l.account),
+      checked:checked(l.account),before:!!(hs&&l.date<hs),open:S.lines.some(x=>x.id===l.id),charge:chargeLine(l),moneyIn:l.amount>0&&groupOf(typeOf(l))==='in',
+      sorted:srt?srt.how:null,matched:LAST.matches.some(m=>m.line.id===l.id),added:LAST.added.some(a=>a.line.id===l.id&&!a.excluded)};
+  }
+  function aiAlert(key){
+    const r=LAST.review.find(x=>x.key===key);if(!r)return null;
+    return{key:r.key,account:r.account,accountLabel:accLabel(r.account),checked:checked(r.account),before:beforeChecks(txISO(r.t)),decision:r.decision||null,
+      date:txISO(r.t),desc:String(r.t.merchantClean||r.t.merchantRaw||'—'),amount:Math.round(r.orig||0)};
+  }
   // The re-tags (overrides, payer rules) are not stmtFix entries, so Undo puts them back by hand;
   // a reset is stored as null, never deleted, so it wins over the other device's older value.
   const tagSnap=(map,keys)=>keys.map(k=>[map,k,(STATE[map]||{})[k]||null]);
@@ -614,7 +662,7 @@
     const open=new Set(S.lines.map(l=>l.id)),added=new Map(LAST.added.map(a=>[a.line.id,a]));
     const mLines=new Set(LAST.matches.map(m=>m.line.id)),mKeys=new Set(LAST.matches.map(m=>m.key));
     const excl=new Set(LAST.review.filter(r=>r.decision==='exclude').map(r=>r.key));
-    const accs=new Set(((c&&c.accounts)||[]).map(a=>a.id));
+    const accs=new Set(((c&&c.accounts)||[]).map(a=>a.id).filter(checked));
     let links={};try{if(typeof incLinks==='function')links=incLinks();}catch(_){}
     const inBook=l=>typeof spFind==='function'&&!!spFind(l.amount<0?'spend:cash:'+l.id:null,l.id);
     // A money-out line nothing else accounts for: open, or added (from the statement or by you; the
@@ -629,7 +677,7 @@
     if(kind==='line'){const l=lineOf(id);if(!l||!(l.amount<0?X.freeOut(l):X.freeIn(l)))return null;
       return{kind,id,date:l.date,desc:lineName(l),sub:accLabel(l.account),amount:l.amount,account:l.account,out:l.amount<0};}
     if(kind==='alert'){const t=alertRows().find(x=>x.id===id),link=t&&linkFor(t.bank,c.accounts,STATE.cardMap||{}).link;
-      if(!t||!link||X.mKeys.has(id)||X.excl.has(id))return null;
+      if(!t||!link||!checked(link)||X.mKeys.has(id)||X.excl.has(id))return null;
       return{kind,id,date:txISO(t),desc:String(t.merchantClean||t.merchantRaw||'—'),sub:`${t.bank} · ${accLabel(link)}`,amount:-(gross(t)||0),account:link,out:true};}
     if(kind==='manual'){const t=manualRows().find(x=>x.id===id);if(!t||X.mKeys.has(id))return null;
       return{kind,id,date:txISO(t),desc:String(t.merchantClean||t.merchantRaw||'Spending'),sub:`Entered by you · ${t.manualBank||t.bank||''}`,amount:-(gross(t)||0),account:null,out:true};}
@@ -923,7 +971,7 @@
   // excluded or undone row is silent; an alert missing from a closed statement and not decided
   // yet gets one small "Check" chip that opens the place where it is decided.
   registerHook('txnBadges',t=>{
-    const s=t&&t.stmt;if(!s||s.kind!=='review'||beforeChecks(txISO(t)))return null;
+    const s=t&&t.stmt;if(!s||s.kind!=='review'||beforeChecks(txISO(t))||!checked(s.account))return null;
     return`<button type="button" class="badge warn stmt-check" style="margin-left:4px" title="Not on the statement. Open to decide" onclick="event.stopPropagation();ETStatements.openCheck('${escAttr(t.id)}')">Check</button>`;
   });
   // Where a "Check" row is decided: its row on the Checks sheet (js/checks.js), for that alert's

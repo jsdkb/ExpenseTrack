@@ -49,6 +49,9 @@
 .chk-tr.open,.chk-tr.diff{background:var(--warn-soft)}
 .chk-tr.chk-flash{box-shadow:inset 3px 0 0 var(--warn)}
 .chk-pickbox{width:20px;height:20px}
+.chk-acc-opt{display:flex;align-items:center;gap:10px;padding:10px 4px;border-top:1px solid var(--border);cursor:pointer}
+.chk-acc-opt:first-child{border-top:0}
+.chk-acc-box{width:20px;height:20px;flex-shrink:0}
 .chk-phone{display:none}
 .chk-foot{border-top:2px solid var(--border-strong)}
 .chk-foot .chk-tr{border-top:0;font-weight:500}
@@ -203,7 +206,33 @@
   function fromLine(){
     const f=S.checkFrom?S.checkFrom():'';
     return`<p class="summary-line" id="chkFrom">${f?`Checking from <b>${escH(dayFull(f))}</b> · everything before counts as checked`:'Checking your whole history'}
-      <button class="btn btn-ghost btn-sm" id="chkFromBtn" onclick="ETChecks.fromSheet()">${f?'Change':'Start later'}</button></p>`;
+      <button class="btn btn-ghost btn-sm" id="chkFromBtn" onclick="ETChecks.fromSheet()">${f?'Change':'Start later'}</button></p>`+accLine();
+  }
+  // "Accounts: BCA …, BCA … · Change": Checks covers only the accounts the owner picked (private
+  // setting STATE.stmtFix.cfg.accounts; none picked = every account).
+  function accLine(){
+    if(!S.checkAccounts)return'';
+    const all=S.checkAccounts();if(all.length<2&&!S.checkAccountsSet())return'';
+    const on=all.filter(a=>a.on),set=S.checkAccountsSet();
+    return`<p class="summary-line" id="chkAccLine">${set?`Accounts: <b>${on.length?on.map(a=>escH(a.label)).join(', '):'none of your current statements'}</b>`:'Checking every account'}
+      <button class="btn btn-ghost btn-sm" id="chkAccBtn" onclick="ETChecks.accSheet()">${set?'Change':'Choose accounts'}</button></p>`;
+  }
+  function accSheet(){
+    const all=S.checkAccounts(),set=S.checkAccountsSet();
+    const rows=all.map(a=>`<label class="chk-acc-opt">
+      <input type="checkbox" class="chk-acc-box" data-acc="${escH(a.id)}"${a.on?' checked':''}>${ic(a.kind==='card'?'credit-card':'landmark','s16')}<span>${escH(a.label)}</span></label>`).join('');
+    const s=openSheet({title:'Accounts to check',body:`<p class="muted" style="margin:0 0 12px">Only the ticked accounts appear on Checks, in its counts and in Ask Claude's checks. The others keep matching as before: your spending and totals do not change.</p>
+      <div id="chkAccList">${rows}</div>
+      <div class="help err" id="chkAccErr" style="display:none">${ic('triangle-alert','s16')}Tick at least one account.</div>`,
+      foot:`${set?'<button class="btn btn-ghost" id="chkAccAll">Check all accounts</button>':''}<button class="btn btn-secondary" onclick="closeTopSheet(true)">Cancel</button><button class="btn btn-primary" id="chkAccSave">Save</button>`,
+      onEnter:()=>save()});
+    function save(){
+      const ids=[...s.sheet.querySelectorAll('.chk-acc-box')].filter(b=>b.checked).map(b=>b.dataset.acc);
+      if(!ids.length){s.sheet.querySelector('#chkAccErr').style.display='flex';return;}
+      s.close(true);SEL=null;S.setCheckAccounts(ids);
+    }
+    s.sheet.querySelector('#chkAccSave').onclick=save;
+    const allBtn=s.sheet.querySelector('#chkAccAll');if(allBtn)allBtn.onclick=()=>{s.close(true);S.setCheckAccounts([]);};
   }
   const dayFull=iso=>{const[y,m,d]=iso.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});};
   function fromSheet(){
@@ -243,7 +272,7 @@
   const mtRefresh=()=>{const e=MT&&document.getElementById('mtList');if(e)e.innerHTML=mtList();};
 
   window.ETChecks={
-    fromSheet,
+    fromSheet,accSheet,
     account(id){const a=model().accounts.find(x=>x.id===id);if(!a)return;const p=a.periods.find(p=>p.open)||a.periods.find(p=>p.real&&p.closed)||a.periods[0];SEL={acc:id,pid:p.id};SELECT=false;PICK.clear();FLASH=null;rerender();},
     period(pid){if(SEL){SEL={acc:SEL.acc,pid};SELECT=false;PICK.clear();FLASH=null;rerender();}},
     filter(f){FILTER=f==='open'?'open':'all';rerender();},

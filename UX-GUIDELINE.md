@@ -1615,7 +1615,11 @@ Web: the drawer opens on the right; the page stays visible and usable on the lef
   - **Title:** "Change set · n changes", then a one-line summary from Claude.
   - **Groups**, each with its own tick box, in this order: Categories, Notes, Budgets, Goals,
     Journals, Income, Manual transactions, Card paid-through, Month-end balances, Cash movement
-    types, Checklist and SPT ticks.
+    types, Checklist and SPT ticks, Checks.
+  - **Checks items** (2026-12-10) show the statement line or alert (date · description · amount,
+    then the account) and its state before → after ("Not in yet" → "Ignored" / "Between my
+    accounts" / "Added to spending" / "Matched to …"; an alert "Not on statement" → "Kept in your
+    totals" / "Excluded from your totals").
   - **Each item** shows what changes, before → after: the old value struck through in `--text-3`,
     then the new value in `--text-1`.
   - **Transactions** use the compact transaction row (§8.9): date · merchant · amount ·
@@ -1629,7 +1633,8 @@ Web: the drawer opens on the right; the page stays visible and usable on the lef
     - each account balance a journal or income touches;
     - the card's current outstanding;
     - the month-end difference per account;
-    - cash in/out per affected month.
+    - cash in/out per affected month;
+    - on Checks, per account and statement: the open count and each side's difference.
     A change that moves a total by more than 20%, or puts a budget over, is marked with a
     `--warn` dot.
   - **Blocked item:** `--bad-soft` background, the reason in plain words ("October is closed —
@@ -1690,6 +1695,14 @@ Checks
   ending before the date leave the sheets, the counts and the "Check" chip on spending rows.
   Matching and spending are not touched: statement additions and corrected amounts before the
   date stay as they are. Stored in the Drive file as `stmtFix.cfg.from` (dated, merged); Undo.
+- **Accounts to check** (owner 2026-12-10: "Checks only for" two bank accounts): a second line,
+  "Accounts: **<labels>** · Change", or "Checking every account" with **Choose accounts** (hidden
+  while there is only one account). The button opens a sheet with one tick box per rupiah
+  statement account (bank or card icon, the label from the statement file), Save, and **Check all
+  accounts** when a choice is stored; Save with nothing ticked shows "Tick at least one account."
+  Unticked accounts leave the picker, the sheets, the counts, the menu badge, Match… and the
+  "Check" chip, and Ask Claude's Checks tools refuse them. Matching and spending are not touched.
+  Stored as `stmtFix.cfg.accounts` (dated, merged; the account numbers never enter the code); Undo.
 - **No statement file yet:** one card with the empty state "Checks needs your bank and card
   statements" and a button to Cash movements, where the file is connected.
 - **Picker.** One filter chip (§8.4) per rupiah account with statements or lines in the sync
