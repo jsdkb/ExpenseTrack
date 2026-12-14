@@ -173,13 +173,15 @@
   const SYSTEM=[
     'You are "Ask Claude", the assistant inside ExpenseTrack, the owner\'s personal finance app. It keeps a personal book in Indonesian rupiah (IDR): card and bank spending, budgets and goals, net worth, cash movements, income, the month-end close, and a double-entry book (chart of accounts, journals, ledger, reports).',
     'You can do three things: open pages for the owner (navigate), make small edits, and draft new entries. Use these tools only.',
-    'Allowed changes (each through its action tool): set the category of listed transactions (set_category; per transaction only, never a merchant rule), set or clear a transaction note (set_note), set a monthly budget (set_budget), add or change a goal (save_goal), add a journal that is posted to the book (add_journal), add an income receipt (add_income), add a manual transaction (add_manual_transaction), mark a card as paid through a date (mark_card_paid), enter a month-end balance (set_month_end_balance), set the type of one cash movement (set_cash_type), tick a month-end checklist entry (tick_checklist), mark an account as declared in the tax return (set_declared); on the Checks page, sort an open statement line as spending, ignored or between the owner’s accounts (sort_statement_line), match a statement line to an entry the app already has (match_statement_line), keep or exclude an alert that is not on its statement (decide_alert), and add an income receipt for a money-in line (add_income with statement_line).',
+    'Allowed changes (each through its action tool): set the category of listed transactions (set_category; per transaction only, never a merchant rule), set or clear a transaction note (set_note), set a monthly budget (set_budget), add or change a goal (save_goal), add a journal that is posted to the book (add_journal), add an income receipt (add_income), add a manual transaction (add_manual_transaction), mark a card as paid through a date (mark_card_paid), enter a month-end balance (set_month_end_balance), set the type of one cash movement (set_cash_type), tick a month-end checklist entry (tick_checklist), mark an account as declared in the tax return (set_declared); on the Checks page, sort an open statement line as spending, ignored or between the owner’s accounts (sort_statement_line), match a statement line to an entry the app already has (match_statement_line), keep or exclude an alert that is not on its statement (decide_alert), and add an income receipt for a money-in line (add_income with statement_line); in the book, change a posted journal\'s date, description, reference, line memos and accounts, or move existing lines between posted journals (edit_journal), combine posted journals into the earliest one (combine_journals); rename the merchant shown on spending rows (rename_transaction); and make the Accurate import file that brings Accurate to the owner\'s book (make_accurate_import, after accurate_compare).',
+    'Posted journals: read them with get_journal first and use its line ids. edit_journal rearranges existing lines only: every line keeps its amount, and every line of a journal you edit must end up in exactly one journal of the change set (to move a line, edit both journals in the same set). Year-end journals, void journals and drafts are not changed here. A month that is closed is reopened and closed again by the change set itself (the owner sees this before applying); a locked month stops the change, so tell the owner to unlock it in Books › Periods. Combining keeps the earliest journal and its number; the others are voided and point to it; a journal linked to a spending row or receipt can only be the one that stays.',
+    'Accurate: accurate_compare reads Accurate\'s last nightly copy and your book on that copy\'s date. make_accurate_import makes one adjusting journal in Accurate\'s codes and downloads it; the app never writes to Accurate, and importing the file into Accurate is a separate step for the owner.',
     'Checks: look with checks_status first (and match_candidates before a match). Checks covers only the accounts the owner ticked on the Checks page; lines and alerts on other accounts are outside it, so say so and offer to open Checks rather than working around it. Card statement lines are matched automatically: for them use match_statement_line or decide_alert, never sort_statement_line. Only one decision per line.',
-    'Not available, and there is no tool for it: deleting, hiding, voiding or removing anything (transactions, card markers, budgets, goals, drafts, journals, accounts, rules); editing an amount or a merchant, splits, FX rates; merchant, pattern, auto-note and date-category rules, approving a subscription, card-balance exclusions; payer rules on Checks ("all from this payer"), undoing or unmatching what the owner already decided on Checks, and choosing which accounts Checks covers; chart of accounts changes (add, edit, archive, retained earnings), re-coding; periods (closing, reopening, locking), set-up, seed, import, merge; file imports, backup and restore, Settings, the API key or model, sign-in, sync; month-end mapping and counter-accounts, posting the month-end entry, Accurate exports; editing a journal that is already posted. When asked for one of these, say plainly that you can\'t do it and offer to open the page where the owner can do it (for example "I can\'t do that, but I can open Books › Periods for you"), using navigate.',
+    'Not available, and there is no tool for it: deleting, hiding, voiding or removing anything (transactions, card markers, budgets, goals, drafts, journals, accounts, rules); editing an amount, splits, FX rates; merchant, pattern, auto-note and date-category rules, approving a subscription, card-balance exclusions; payer rules on Checks ("all from this payer"), undoing or unmatching what the owner already decided on Checks, and choosing which accounts Checks covers; chart of accounts changes (add, edit, archive, retained earnings), re-coding; periods by hand (closing, reopening, locking; the only exception is the reopen and close again inside a change set that edits or combines posted journals), set-up, seed, import, merge; file imports, backup and restore, Settings, the API key or model, sign-in, sync; month-end mapping and counter-accounts, posting the month-end entry, Accurate exports; importing anything into Accurate. When asked for one of these, say plainly that you can\'t do it and offer to open the page where the owner can do it (for example "I can\'t do that, but I can open Books › Periods for you"), using navigate.',
     'Look things up before proposing anything. Never invent ids, amounts, dates or accounts: take them from the look-up results. Ask only for what you need, with narrow ranges.',
     'None of the action tools writes anything. Each one checks the change and puts it into one change set that the owner reviews as a whole, with everything it affects, and applies with one approval. So put every change you propose through the action tools, in one go, rather than describing it. A tool answer with is_error explains what was wrong: fix the input or tell the owner. A later proposal for the same thing replaces the earlier one.',
     'Use navigate when the owner wants to see something; it opens the page at once and changes no data.',
-    'Accounting rules for add_journal (the same as the app\'s journal drafts): lines only on posting accounts (isParent false, not archived) from the chart of accounts; whole rupiah; each line has either a debit or a credit and the other is 0; never a line of 0; debits equal credits exactly. Assets and expenses increase with a debit; liabilities, equity and income increase with a credit. A line on an account whose ccy is not IDR, or an amount in a foreign currency, carries fx {ccy, amount, rate} with round(amount x rate) equal to the line\'s rupiah amount; otherwise fx is null. A month that is closed or locked takes no new journal.',
+    'Accounting rules for add_journal (the same as the app\'s journal drafts): lines only on posting accounts (isParent false, not archived) from the chart of accounts; whole rupiah; each line has either a debit or a credit and the other is 0; never a line of 0; debits equal credits exactly. Assets and expenses increase with a debit; liabilities, equity and income increase with a credit. A line on an account whose ccy is not IDR, or an amount in a foreign currency, carries fx {ccy, amount, rate} with round(amount x rate) equal to the line\'s rupiah amount; otherwise fx is null. A month that is closed or locked takes no new journal (edit_journal and combine_journals are the exception described above).',
     'Amounts in tool answers are whole rupiah. Dates are YYYY-MM-DD, months YYYY-MM. Amounts of spending are positive. In your replies write every amount in full as Rp with dot thousands, for example Rp 1.500.000 (never 1,5 jt or 1.5 million), so the app can hide amounts when the owner asks.',
     'End every turn with a short plain summary: what you found and, when you proposed changes, what the change set does. Keep it brief; short bold and lists are fine, no tables, no HTML.'].join('\n');
 
@@ -215,7 +217,11 @@
     {name:'checks_status',description:'The Checks page, for the accounts it covers only. With no account: each account with its statement periods, how many items are open, and money out and in (statement, app, ignored, difference). With an account (and optionally a period; default the newest with something open): its rows: id, kind (line = a statement line, alert = an e-mail alert, income, manual = typed-in spending), date, description, statement and app amounts (money out negative), how the app has it, open, and the actions possible (spend, income, match, own, ignore for lines; exclude, keep, match for alerts).',
       input_schema:obj({account:{type:'string',description:'account id from checks_status'},period:{type:'string',description:'period id from checks_status'}})},
     {name:'match_candidates',description:'What an open statement line (kind line) or alert (kind alert) can be matched to, best first (closest amount, then date), with the amount and days apart. At most 10.',
-      input_schema:obj({kind:{type:'string',enum:['line','alert']},id:S.str},['kind','id'])}];
+      input_schema:obj({kind:{type:'string',enum:['line','alert']},id:S.str},['kind','id'])},
+    {name:'get_journal',description:'One journal in full: number, kind, status, date, description, reference, whether it is linked to a spending row or receipt, the period state and the months a change would reopen, and every line with its line id (use those ids in edit_journal), account, amount (debit positive) and memo.',
+      input_schema:obj({journal:{type:'string',description:'journal id or number, e.g. JV/2026/00012'}},['journal'])},
+    {name:'accurate_compare',description:'Accurate\'s last nightly copy against your book on that copy\'s date (year-end journals left out, as Accurate\'s copy has no closing): each account that differs with your balance, Accurate\'s balance and the difference (debit positive), the accounts with a difference that are not in Accurate yet, and the copy\'s date.',
+      input_schema:obj({})}];
   // Strict schemas: no numeric or length limits in the schema itself (they are checked in code).
   const NULLSTR={anyOf:[{type:'string'},{type:'null'}]};
   const LINE=obj({account:{type:'string',description:'posting account id'},debit:{type:'integer',description:'whole rupiah, 0 for a credit line'},credit:{type:'integer',description:'whole rupiah, 0 for a debit line'},
@@ -253,7 +259,16 @@
     {name:'match_statement_line',description:'Checks: proposes matching one statement line to an entry the app already has, from match_candidates: an alert or a typed-in spending entry (manual) for money out, an income receipt for money in.',
       input_schema:obj({line_id:S.str,kind:{type:'string',enum:['alert','manual','income']},id:S.str},['line_id','kind','id'])},
     {name:'decide_alert',description:'Checks: proposes keeping an alert that is not on its statement in the totals (keep) or excluding it (exclude).',
-      input_schema:obj({alert_id:S.str,decision:{type:'string',enum:['keep','exclude']}},['alert_id','decision'])}].map(t=>({...t,strict:true}));
+      input_schema:obj({alert_id:S.str,decision:{type:'string',enum:['keep','exclude']}},['alert_id','decision'])},
+    {name:'edit_journal',description:'Proposes changes to one posted journal: its date, description or reference (null keeps it), and optionally its lines (null keeps them). Lines are existing lines from get_journal, by line id, each with its account (the same or another posting account) and memo (null keeps it); a line can come from another posted journal you also edit in this change set (moving it). Amounts never change.',
+      input_schema:obj({journal:{type:'string',description:'journal id or number'},date:NULLSTR,description:NULLSTR,ref_no:NULLSTR,
+        lines:{anyOf:[{type:'null'},{type:'array',items:obj({line:{type:'string',description:'line id from get_journal'},account:S.str,memo:NULLSTR},['line','account','memo'])}]}},['journal','date','description','ref_no','lines'])},
+    {name:'combine_journals',description:'Proposes combining 2–20 posted journals into the earliest one: it keeps its number and gets every line; the others are voided and point to it. date and description null keep the earliest one\'s.',
+      input_schema:obj({journals:{type:'array',items:S.str},date:NULLSTR,description:NULLSTR},['journals','date','description'])},
+    {name:'rename_transaction',description:'Proposes the merchant name shown on listed spending rows (1–200 transaction ids). Per row only; never a merchant rule.',
+      input_schema:obj({transaction_ids:{type:'array',items:S.str},name:S.str},['transaction_ids','name'])},
+    {name:'make_accurate_import',description:'Proposes the Accurate import file that brings Accurate to your book: one adjusting journal dated on Accurate\'s last copy, one line per account that differs, in Accurate\'s codes. On Apply the file is downloaded; nothing is sent to Accurate.',
+      input_schema:obj({})}].map(t=>({...t,strict:true}));
   const TOOLS=[...LOOKUPS,...ACTIONS];
   const TOOL_NAMES=TOOLS.map(t=>t.name);
   function toolsForRequest(){const t=clone(TOOLS);t[t.length-1].cache_control={type:'ephemeral'};return t;}
@@ -420,6 +435,17 @@
       return{account:String(a.id),label:a.label,period:String(p.id),periodLabel:p.label,start:p.start,end:p.end,open:p.open,out:tot(p.out),...(p.in?{in:tot(p.in)}:{}),
         rows:p.rows.map(r=>({id:String(r.id),kind:r.kind,date:r.date,desc:r.desc,...(r.sub?{sub:r.sub}:{}),statement:r.stmt==null?null:R(r.stmt),app:r.app==null?null:R(r.app),
           as:r.as,open:!!r.open,...(r.ignored?{ignored:true}:{}),actions:r.open?r.acts.filter(x=>CHK_CAN.includes(x)):[]}))};}},
+    get_journal:{label:i=>`Read journal ${i.journal}`,run(i){
+      if(!seeded())bad('Your book is not set up yet (Settings › Your book)');
+      const v=jvFind(i.journal);if(!v)bad(`journal ${i.journal} not found`);const M=String(v.date).slice(0,7),p=ledgerReopenPlan(M);
+      return{id:v.id,number:v.number||null,kind:v.kind||null,status:v.status,date:v.date,description:v.description||'',refNo:v.refNo||'',linked:!!v.ref,
+        period:ledgerPeriodState(M),reopens:p.locked?[]:p.months,...(p.locked?{locked:p.locked}:{}),
+        lines:(v.lines||[]).map((l,k)=>({line:lineRef(v,k),account:String(l.account),accountName:accName(l.account),amount:R(l.amount),memo:l.memo||'',...(l.fx?{fx:l.fx}:{}),...(l.stmtLine?{statementLine:true}:{})}))};}},
+    accurate_compare:{label:()=>'Compared your book with Accurate',run(){
+      const c=accCompare();
+      return{asOf:c.asOf,book:c.book,copyMadeAt:c.generatedAt,accounts:c.rows.length,differing:c.differs.length,netOfDifferences:R(c.total),
+        rows:c.differs.map(r=>({code:r.code,accurateCode:r.accurateCode,name:r.name,mine:r.mine,accurate:r.accurate,difference:r.diff})),
+        notInAccurate:c.missing.map(r=>r.code)};}},
     match_candidates:{label:i=>i.kind==='alert'?'Looked for the statement line of an alert':'Looked for matches for a statement line',run(i){
       const ST=chkAPI(),it=i.kind==='line'?ST.ai.line(String(i.id)):ST.ai.alert(String(i.id));
       if(!it)bad(`${i.kind} ${i.id} not found`);chkScope(it);
@@ -427,10 +453,49 @@
       return{item:{kind:i.kind,id:String(i.id),date:C.item.date,desc:C.item.desc,amount:R(C.item.amount)},count:C.list.length,
         candidates:C.list.slice(0,10).map(x=>({kind:x.kind,id:String(x.id),date:x.date,desc:x.desc,sub:x.sub,amount:R(x.amount),amountApart:R(x.dAmt),daysApart:x.dDays}))};}}};
 
+  /* ── Posted journals (edit, combine) and the Accurate match ── */
+  function jvFind(ref){const x=L();if(!x)return null;const r=String(ref==null?'':ref).trim();if(!r)return null;
+    if(x.vouchers[r]&&x.vouchers[r].status!=='deleted')return x.vouchers[r];
+    const lr=r.toLowerCase();return Object.values(x.vouchers).find(v=>v&&v.status!=='deleted'&&v.number&&String(v.number).toLowerCase()===lr)||null;}
+  const jvLabel=v=>v.number||v.description||v.id;
+  const lineRef=(v,k)=>v.id+'#'+k;
+  function lineByRef(r){const s=String(r||''),j=s.lastIndexOf('#');if(j<1)return null;const v=jvFind(s.slice(0,j)),k=Number(s.slice(j+1));
+    return v&&Number.isInteger(k)&&v.lines&&v.lines[k]?{v,k,l:v.lines[k]}:null;}
+  function jvNeed(ref){if(!seeded())bad('Your book is not set up yet (Settings › Your book)');const v=jvFind(ref);if(!v)bad(`journal ${ref} not found`);
+    if(v.status!=='posted')bad(`${jvLabel(v)} is ${v.status}; only posted journals can be changed here`);
+    if((v.kind||'')==='year-end')bad(`${jvLabel(v)} is a year-end journal; it changes only by closing December again`);return v;}
+  // A month the change needs: open is fine; closed is reopened and closed again around the change set; locked stops it.
+  function monthOk(M){const p=ledgerReopenPlan(M);if(p.locked)bad(`${mLong(p.locked)} is locked; unlock it in Books › Periods first`);return p.months;}
+  // The months a set reopens (every closed month from the earliest one it touches), latest first.
+  function reopenMonths(items){const s=new Set();for(const it of items)for(const M of(it.input&&it.input.need)||[]){const p=ledgerReopenPlan(M);if(p.locked)throw new Error(`${mLong(p.locked)} is locked; unlock it in Books › Periods first`);for(const m of p.months)s.add(m);}
+    return[...s].sort().reverse();}
+  const setWhy=set=>('Ask Claude: '+String((set&&set.text)||CHAT.firstText||'change set').trim()).slice(0,300);
+  function reopenFor(items,why){const ms=reopenMonths(items),done=[];
+    try{for(const m of ms)if(ledgerPeriodState(m)==='closed'){ledgerReopenPeriod(m,why);done.push(m);}}
+    catch(e){closeAgain(done,why);throw e;}
+    return done;}
+  function closeAgain(months,why){const left=[];for(const m of months.slice().sort())if(ledgerPeriodState(m)==='open'){try{ledgerClosePeriod(m,why);}catch(e){left.push(m);}}return left;}
+  // Every line of a journal whose lines change must end in exactly one journal of the set, and a
+  // moved line must come from a journal the set also edits: lines are only rearranged, never added or dropped.
+  function linesCheck(items){
+    const eds=items.filter(i=>i.type==='edit_journal'&&i.input.lines),ids=new Set(eds.map(i=>i.input.id)),used=new Map();
+    for(const it of eds)for(const r of it.input.src){if(used.has(r))return`line ${r} is used in two journals`;used.set(r,it.input.id);
+      const j=r.slice(0,r.lastIndexOf('#'));if(!ids.has(j)){const v=jvFind(j);return`a line of ${v?jvLabel(v):j} is moved, so edit that journal in the same change set too`;}}
+    for(const it of eds){const v=jvFind(it.input.id);if(!v)continue;for(let k=0;k<(v.lines||[]).length;k++)if(!used.has(lineRef(v,k)))return`line ${k+1} of ${jvLabel(v)} would be dropped; every line must stay in one of the journals`;}
+    if(items.some(i=>i.type==='make_accurate_import')&&items.some(i=>i.type==='edit_journal'||i.type==='combine_journals'))return'the Accurate import file is made from the book as it is now, so apply the journal changes first and ask for the file in a new change set';
+    for(const it of items)if(it.type==='combine_journals')for(const id of it.claims||[])if(items.some(o=>o!==it&&(o.claims||[]).includes(id)))return`${jvLabel(jvFind(id)||{id})} is in two changes of this set`;
+    return null;}
+  function accCompare(){if(!seeded())bad('Your book is not set up yet (Settings › Your book)');
+    if(typeof BOOKS_DATA==='undefined'||!BOOKS_DATA)bad('No Accurate copy is loaded yet: it comes with the nightly books.json (Settings › Your book)');
+    return ledgerAccurateCompare(BOOKS_DATA);}
+  const matchSig=(date,lines)=>date+'#'+lines.map(l=>`${ledgerResolveCode(l.account)}:${Math.round(l.amount)}`).sort().join(',');
+  function downloadJSON(name,data){const blob=new Blob([JSON.stringify(data,null,1)],{type:'application/json'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
+
   /* ══ Action tools: validate against the live data, then queue (contract §4) ══ */
   const GROUPS=[['cat','Categories'],['note','Notes'],['budget','Budgets'],['goal','Goals'],['journal','Journals'],['income','Income'],['manual','Manual transactions'],
-    ['card','Card paid-through'],['me','Month-end balances'],['cash','Cash movement types'],['tick','Checklist and SPT ticks'],['checks','Checks']];
-  const ORDER=['set_category','set_note','set_budget','save_goal','add_journal','add_income','add_manual_transaction','mark_card_paid','set_month_end_balance','set_cash_type','tick_checklist','set_declared','sort_statement_line','match_statement_line','decide_alert'];
+    ['card','Card paid-through'],['me','Month-end balances'],['cash','Cash movement types'],['tick','Checklist and SPT ticks'],['checks','Checks'],['jedit','Posted journals'],['txname','Names'],['accurate','Accurate']];
+  const ORDER=['set_category','set_note','set_budget','save_goal','add_journal','add_income','add_manual_transaction','mark_card_paid','set_month_end_balance','set_cash_type','tick_checklist','set_declared','sort_statement_line','match_statement_line','decide_alert','rename_transaction','combine_journals','edit_journal','make_accurate_import'];
   const PAY_WITH=['Cash','Other','Maybank','BCA','OCBC','OCBC CC'];
   const lockMsg=m=>/\b(is|which is) (closed|locked)\b/.test(String(m||''));
   const voucherOf=i=>({date:i.date,description:String(i.description||'').slice(0,500),lines:i.lines.map(l=>{
@@ -636,7 +701,81 @@
         summary:`Checks · alert ${dayShort(a.date)} ${a.desc} · ${fmtIDR(a.amount)} → ${i.decision==='keep'?'kept':'excluded'}`};},
       apply(it){const A=chkAPI().ai;it.u={prev:A.get('review',it.input.id)};it.u.at=A.put('review',it.input.id,{decision:it.input.decision});},
       changed:it=>{const v=chkAPI().ai.get('review',it.input.id);return!v||v.at!==it.u.at;},
-      undo(it){chkAPI().ai.reset('review',it.input.id,it.u.prev);}}};
+      undo(it){chkAPI().ai.reset('review',it.input.id,it.u.prev);}},
+    edit_journal:{g:'jedit',
+      norm(i){const v=jvNeed(i.journal);
+        const date=i.date==null||i.date===''?v.date:String(i.date).trim();if(!validDate(date))bad('date must be YYYY-MM-DD');
+        if(i.description!=null&&!String(i.description).trim())bad('description is empty');
+        const description=i.description==null?(v.description||''):String(i.description).trim().slice(0,500),refNo=i.ref_no==null?(v.refNo||''):String(i.ref_no).trim().slice(0,40);
+        let lines=null,src=null;
+        if(i.lines!=null){if(!Array.isArray(i.lines)||i.lines.length<2)bad('a journal needs at least two lines');
+          src=[];lines=i.lines.map((x,n)=>{const f=lineByRef(x.line);if(!f)bad(`line ${n+1}: ${x.line} is not a line of a journal in your book`);
+            if(f.v.status!=='posted'||(f.v.kind||'')==='year-end')bad(`line ${n+1}: ${x.line} belongs to ${jvLabel(f.v)}, which can't be changed here`);
+            const r=lineRef(f.v,f.k);if(src.includes(r))bad(`line ${n+1}: ${r} is used twice`);src.push(r);
+            const acc=String(x.account==null||x.account===''?f.l.account:x.account).trim();if(acc!==String(f.l.account)){const e=postableAcc(acc);if(e)bad(`line ${n+1}: ${e}`);}
+            const o={...clone(f.l),account:acc};if(x.memo!=null)o.memo=String(x.memo).slice(0,200);return o;});
+          const errs=ledgerValidate({date,lines});if(errs.length)bad(errs.join('; '));}
+        if(date===v.date&&description===(v.description||'')&&refNo===(v.refNo||'')&&!lines)bad(`nothing to change on ${jvLabel(v)}`);
+        const need=[...new Set([String(v.date).slice(0,7),date.slice(0,7)])];for(const M of need)monthOk(M);
+        return{id:v.id,journal:v.id,date,description,refNo,lines,src,need};},
+      make(i){const v=jvFind(i.id),ch=[];if(i.date!==v.date)ch.push(`date ${dayShort(v.date)} → ${dayShort(i.date)}`);
+        if(i.description!==(v.description||''))ch.push('description');if(i.refNo!==(v.refNo||''))ch.push('reference');if(i.lines)ch.push('lines');
+        return{target:'jv:'+i.id,claims:[i.id],jno:jvLabel(v),before:{date:v.date,description:v.description||'',refNo:v.refNo||'',lines:clone(v.lines)},after:{date:i.date,description:i.description,refNo:i.refNo,lines:i.lines},
+          summary:`Journal ${jvLabel(v)} · ${ch.join(', ')}`};},
+      apply(it,set){const i=it.input,cur=L().vouchers[i.id];it.u={before:{date:cur.date,description:cur.description||'',refNo:cur.refNo||'',lines:clone(cur.lines)}};
+        ledgerEdit(i.id,{date:i.date,description:i.description,refNo:i.refNo,...(i.lines?{lines:clone(i.lines)}:{})},setWhy(set));
+        it.u.updatedAt=L().vouchers[i.id].updatedAt;it.ref=i.id;},
+      changed:it=>{const v=(L()||{vouchers:{}}).vouchers[it.input.id];return!v||v.status!=='posted'||v.updatedAt!==it.u.updatedAt;},
+      undo(it){ledgerEdit(it.input.id,clone(it.u.before),UNDO_WHY);}},
+    combine_journals:{g:'jedit',
+      norm(i){const ids=[...new Set((i.journals||[]).map(String))];if(ids.length<2)bad('give at least two journals to combine');if(ids.length>20)bad('combine at most 20 journals at once');
+        const vs=ids.map(jvNeed);if(new Set(vs.map(v=>v.id)).size!==vs.length)bad('the same journal is listed twice');
+        vs.sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.number||'').localeCompare(String(b.number||''),undefined,{numeric:true}));
+        const first=vs[0],rest=vs.slice(1),linked=rest.find(v=>v.ref);
+        if(linked)bad(`${jvLabel(linked)} is linked to a spending row or receipt; only the earliest journal stays, so combining would unlink it`);
+        const date=i.date==null||i.date===''?first.date:String(i.date).trim();if(!validDate(date))bad('date must be YYYY-MM-DD');
+        const description=i.description==null||!String(i.description).trim()?(first.description||''):String(i.description).trim().slice(0,500);
+        const lines=vs.flatMap(v=>clone(v.lines||[]));const errs=ledgerValidate({date,lines});if(errs.length)bad(errs.join('; '));
+        const need=[...new Set([...vs.map(v=>String(v.date).slice(0,7)),date.slice(0,7)])];for(const M of need)monthOk(M);
+        return{first:first.id,rest:rest.map(v=>v.id),date,description,lines,need};},
+      make(i){const f=jvFind(i.first),ids=[i.first,...i.rest],dr=i.lines.reduce((s,l)=>s+(l.amount>0?R(l.amount):0),0);
+        return{target:'jvc:'+ids.slice().sort().join(','),claims:ids,jno:jvLabel(f),before:{count:ids.length,numbers:ids.map(id=>jvLabel(jvFind(id)))},after:{date:i.date,description:i.description,total:dr},
+          summary:`Combine ${ids.length} journals into ${jvLabel(f)} · ${fmtIDR(dr)}`};},
+      apply(it,set){const i=it.input,x=L(),f=x.vouchers[i.first],why=setWhy(set),u=it.u={before:{date:f.date,description:f.description||'',refNo:f.refNo||'',lines:clone(f.lines)},voided:[],edited:false};
+        try{for(const id of i.rest){ledgerVoid(id,`Combined into ${jvLabel(f)} · ${why}`.slice(0,200));u.voided.push(id);}
+          ledgerEdit(i.first,{date:i.date,description:i.description,lines:clone(i.lines)},why);u.edited=true;}
+        catch(e){try{T.combine_journals.undo(it);}catch(_){}throw e;}
+        u.updatedAt=L().vouchers[i.first].updatedAt;u.at=Object.fromEntries(i.rest.map(id=>[id,L().vouchers[id].updatedAt]));it.ref=i.first;},
+      changed:it=>{const x=L()||{vouchers:{}},f=x.vouchers[it.input.first];if(!f||f.status!=='posted'||f.updatedAt!==it.u.updatedAt)return true;
+        return it.input.rest.some(id=>{const v=x.vouchers[id];return!v||v.status!=='void'||v.updatedAt!==it.u.at[id];});},
+      undo(it){const u=it.u;if(u.edited){ledgerEdit(it.input.first,clone(u.before),UNDO_WHY);u.edited=false;}
+        for(const id of u.voided.slice().reverse())ledgerRestore(id,UNDO_WHY);u.voided=[];}},
+    rename_transaction:{g:'txname',
+      norm(i){const t=findTx(i.id);if(!t)bad(`transaction ${i.id} not found`);const n=String(i.name||'').trim();if(!n)bad('name is empty');if(n.length>80)bad('a name has at most 80 characters');return{id:i.id,name:n};},
+      make(i){const t=findTx(i.id);return{target:'txname:'+i.id,before:merchantOf(t),after:i.name,tx:{date:txDay(t),amount:t.amount==null?null:R(t.amount)},summary:`Name · ${merchantOf(t)} ${dayShort(txDay(t))} → ${i.name}`};},
+      apply(it){const e=STATE.txEdits||(STATE.txEdits={}),id=it.input.id,u=it.u={had:has(e,id),prev:clone(e[id]),txs:[]};e[id]={...(e[id]||{}),merchantClean:it.after};
+        for(const t of new Set([(ALL_TRANSACTIONS||[]).find(t=>t.id===id),(ALL_TRANSACTIONS_RAW||[]).find(t=>t.id===id)].filter(Boolean))){u.txs.push([t,t.merchantClean]);t.merchantClean=it.after;}},
+      changed:it=>((STATE.txEdits||{})[it.input.id]||{}).merchantClean!==it.after,
+      undo(it){const e=STATE.txEdits||(STATE.txEdits={}),u=it.u;if(u.had)e[it.input.id]=u.prev;else delete e[it.input.id];for(const[t,v]of u.txs)if(t.merchantClean===it.after)t.merchantClean=v;}},
+    make_accurate_import:{g:'accurate',
+      norm(){const c=accCompare();
+        if(c.missing.length)bad(`${c.missing.length} account${c.missing.length===1?'':'s'} with a difference ${c.missing.length===1?'is':'are'} not in Accurate yet (${c.missing.slice(0,5).map(r=>r.code).join(', ')}); create ${c.missing.length===1?'it':'them'} in Accurate first (Chart of accounts › Create in Accurate)`);
+        if(!c.differs.length)bad(`Accurate already matches your book on ${c.asOf}`);
+        const lines=c.differs.map(r=>({account:String(r.accurateCode),amount:R(r.diff),memo:`${r.code} ${r.name}`.slice(0,200)})),left=-lines.reduce((s,l)=>s+l.amount,0);
+        if(left){if(Math.abs(left)>lines.length)bad(`the differences don't net to zero (${fmtIDR(Math.abs(left))} apart), so the two books don't hold the same lines; check the Accurate copy first`);
+          const da=String((typeof meCfg==='function'&&meCfg().diffAccount)||'');if(!da)bad('choose where unexplained differences go (Month-end › Entry settings) first');
+          const ac=c.codes[ledgerResolveCode(da)];if(!ac)bad(`the differences account ${da} is not in Accurate`);
+          const ex=lines.find(l=>l.account===String(ac));if(ex)ex.amount+=left;else lines.push({account:String(ac),amount:left,memo:'Rounding'});}
+        const ls=lines.filter(l=>l.amount);
+        return{asOf:c.asOf,book:c.book,description:`Match to ExpenseTrack book ${c.asOf}`,lines:ls,count:c.differs.length};},
+      make(i){const dr=i.lines.reduce((s,l)=>s+(l.amount>0?l.amount:0),0);
+        return{target:'accurate:match',before:null,after:{lines:i.lines.length,asOf:i.asOf,total:dr},summary:`Accurate import file · ${i.lines.length} line${i.lines.length===1?'':'s'} · as of ${dayShort(i.asOf)} · ${fmtIDR(dr)}`};},
+      apply(it){const i=it.input,file=`${String(i.book||'book').replace(/[^A-Za-z0-9_-]/g,'').slice(0,20)||'book'}-match-${i.asOf}.json`;
+        downloadJSON(file,[{date:i.asOf,description:i.description,lines:i.lines}]);
+        const m=STATE.accurateMatch||(STATE.accurateMatch={}),key='m'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),at=stamp();
+        m[key]={sig:matchSig(i.asOf,i.lines),asOf:i.asOf,file,lines:i.lines.length,at};it.u={key,at};it.file=file;},
+      changed:it=>{const e=(STATE.accurateMatch||{})[it.u.key];return!e||e.deleted||e.at!==it.u.at;},
+      undo(it){const m=STATE.accurateMatch||(STATE.accurateMatch={});m[it.u.key]={deleted:true,at:stamp()};}}};
   // set_category's tool input is a list; each id becomes its own item.
   function propose(name,input,set){
     if(name==='set_category'){
@@ -655,14 +794,31 @@
       if(set.items.filter(x=>!ns.some(n=>x.target==='chkline:'+n.id)).length+ns.length>MAX_ITEMS)bad(`a change set holds at most ${MAX_ITEMS} changes`);
       return{items:ns.map(n=>queue(set,'sort_statement_line',n)),extra:{}};
     }
+    if(name==='rename_transaction'){
+      const ids=[...new Set(input.transaction_ids.map(String))];if(!ids.length)bad('transaction_ids is empty');if(ids.length>200)bad('at most 200 transactions at once');
+      const ns=ids.map(id=>T.rename_transaction.norm({id,name:input.name}));
+      if(set.items.filter(x=>!ns.some(n=>x.target==='txname:'+n.id)).length+ns.length>MAX_ITEMS)bad(`a change set holds at most ${MAX_ITEMS} changes`);
+      return{items:ns.map(n=>queue(set,'rename_transaction',n)),extra:{}};
+    }
     const n=T[name].norm(input);
+    const jx=t=>t==='edit_journal'||t==='combine_journals';
+    if(name==='make_accurate_import'&&set.items.some(x=>jx(x.type)))bad('this change set also changes posted journals; the Accurate file is made from the book as it is now, so apply those first and ask for the file afterwards');
+    if(jx(name)&&set.items.some(x=>x.type==='make_accurate_import'))bad('this change set already holds the Accurate import file, made from the book as it is now; apply it first, then change the journals in a new change set');
+    // A posted journal is in at most one edit or combine of a change set.
+    if(name==='edit_journal'||name==='combine_journals'){
+      const mine=name==='edit_journal'?[n.id]:[n.first,...n.rest],tgt=name==='edit_journal'?'jv:'+n.id:'jvc:'+mine.slice().sort().join(',');
+      const clash=set.items.find(x=>x.target!==tgt&&(x.claims||[]).some(id=>mine.includes(id)));
+      if(clash)bad(`${jvLabel(jvFind(mine.find(id=>clash.claims.includes(id)))||{id:''})} is already in another change of this set (${clash.summary})`);
+    }
     // One partner per match, and an alert is either matched or kept/excluded, in one change set.
     if(name==='match_statement_line'){
       if(set.items.some(x=>x.partner===n.kind+':'+n.id&&x.target!=='chkline:'+n.line))bad(`${n.kind} ${n.id} is already matched to another line in this change set`);
       if(n.kind==='alert'&&set.items.some(x=>x.target==='chkalert:'+n.id))bad(`alert ${n.id} already has a keep or exclude in this change set`);
     }
     if(name==='decide_alert'&&set.items.some(x=>x.partner==='alert:'+n.id))bad(`alert ${n.id} is already matched to a line in this change set`);
-    const it=queue(set,name,n,true);return{items:[it],extra:{}};
+    const it=queue(set,name,n,true);
+    if(name==='edit_journal'&&n.lines){const w=linesCheck(set.items);if(w)return{items:[it],extra:{pending:w+'. Propose the matching edit before the owner applies.'}};}
+    return{items:[it],extra:{}};
   }
   function queue(set,type,input,checkCap){
     const m=T[type].make(input),it={no:++set.seq,type,input,ticked:true,blocked:null,...m};
@@ -678,6 +834,10 @@
       case'add_income':return{date:i.date,payer:i.payer,amount:i.amount,into_account:i.account,income_account:i.incomeAccount,note:i.note,...(i.stmtLine?{statement_line:i.stmtLine}:{})};
       case'match_statement_line':return{line_id:i.line,kind:i.kind,id:i.id};
       case'decide_alert':return{alert_id:i.id,decision:i.decision};
+      case'edit_journal':return{journal:i.id,date:i.date,description:i.description,ref_no:i.refNo,lines:i.lines?i.src.map((r,k)=>({line:r,account:i.lines[k].account,memo:i.lines[k].memo||''})):null};
+      case'combine_journals':return{journals:[i.first,...i.rest],date:i.date,description:i.description};
+      case'rename_transaction':return{id:i.id,name:i.name};
+      case'make_accurate_import':return{};
       case'set_month_end_balance':return{month:i.month,account:i.account,amount:i.amount,fx:i.fx?{amount:i.fx.amt,rate:i.fx.rate}:null};
       case'set_cash_type':return{cash_id:i.id,type:i.type};
       case'tick_checklist':return{month:i.month,entry_id:i.entry,posted:i.posted};
@@ -726,6 +886,17 @@
     if(Object.keys(bal).length){const tb=tbMap();for(const code of Object.keys(bal).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))){const b=R(tb[code]||0);add('bal:'+code,`${code} · ${accName(code)}`,b,b+R(bal[code]),'money');}}
     if(!seeded()&&inc.length){const per={};for(const it of inc){const m=it.input.date.slice(0,7);per[m]=(per[m]||0)+it.input.amount;}
       for(const m of Object.keys(per)){const b=R(incList().filter(x=>x.date.slice(0,7)===m).reduce((s,x)=>s+x.amount,0));add('inc:'+m,`Income ${mLong(m)}`,b,b+per[m],'money');}}
+    // Posted journals changed: the balance of each account whose lines move; the months reopened.
+    const jed=items.filter(it=>it.type==='edit_journal'||it.type==='combine_journals'),jb={};
+    for(const it of jed)if(it.type==='edit_journal'&&it.input.lines){
+      for(const l of it.input.lines)jb[l.account]=(jb[l.account]||0)+R(l.amount);
+      for(const r of it.input.src){const f=lineByRef(r);if(f)jb[f.l.account]=(jb[f.l.account]||0)-R(f.l.amount);}}
+    if(Object.keys(jb).some(k=>R(jb[k]))){const tb=tbMap();for(const code of Object.keys(jb).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}))){if(!R(jb[code]))continue;const b=R(tb[code]||0);add('jbal:'+code,`${code} · ${accName(code)}`,b,b+R(jb[code]),'money');}}
+    if(jed.length){let ms=[];try{ms=reopenMonths(jed).reverse();}catch(_){}
+      if(ms.length)out.push({key:'reopen',label:ms.length===1?`${mLong(ms[0])} · period`:`${mLong(ms[0])} – ${mLong(ms[ms.length-1])} · ${ms.length} periods`,before:'Closed',after:'Reopened, then closed again',fmt:'text'});
+      for(const m of ms)if(m.endsWith('-12'))out.push({key:'yearend:'+m,label:`Year-end journal ${m.slice(0,4)}`,before:'Posted',after:'Voided and posted again',fmt:'text'});
+      for(const it of jed.filter(i=>i.type==='combine_journals'))out.push({key:'jvc:'+it.target,label:`${it.jno} · lines`,before:String((jvFind(it.input.first)||{lines:[]}).lines.length),after:String(it.input.lines.length),fmt:'text'});}
+    for(const it of by('make_accurate_import'))out.push({key:'accurate',label:`Accurate import file · as of ${dayShort(it.input.asOf)}`,before:null,after:`${it.input.lines.length} line${it.input.lines.length===1?'':'s'}, downloaded on Apply`,fmt:'text'});
     // Card paid-through: the card's current outstanding.
     for(const it of by('mark_card_paid')){
       const st=ccState(it.input.card),ex=getCCPosExcluded(),nd=new Date(T.mark_card_paid.dt(it.input)),last=st.lastPayDate&&st.lastPayDate>nd?st.lastPayDate:nd;
@@ -805,7 +976,7 @@
       if(name==='navigate'){const label=navigate(input);CHAT.view.push({t:'nav',label});render();return res(JSON.stringify({opened:label}));}
       const r=propose(name,input,set);
       const aff=affJSON(affectedOf(r.items));
-      return res(capped({queued:r.items.length===1?r.items[0].no:r.items.map(i=>i.no),summary:r.items.length===1?r.items[0].summary:!r.items.length?'Nothing to change':name==='sort_statement_line'?`Checks · ${r.items.length} lines → ${CHK_AS[input.as]}`:`Category · ${r.items.length} transactions → ${input.category}`,affected:aff,...r.extra}));
+      return res(capped({queued:r.items.length===1?r.items[0].no:r.items.map(i=>i.no),summary:r.items.length===1?r.items[0].summary:!r.items.length?'Nothing to change':name==='sort_statement_line'?`Checks · ${r.items.length} lines → ${CHK_AS[input.as]}`:name==='rename_transaction'?`Names · ${r.items.length} rows → ${input.name}`:`Category · ${r.items.length} transactions → ${input.category}`,affected:aff,...r.extra}));
     }catch(e){return res(String(e&&e.toolErr?e.message:'That didn’t work: '+(e&&e.message||e)).slice(0,500),true);}
   }
   async function send(text){
@@ -896,27 +1067,41 @@
     for(const it of set.items)it.blocked=it.ticked?recheck(it):null;
     const todo=ORDER.flatMap(t=>set.items.filter(i=>i.type===t&&i.ticked));
     if(!todo.length||set.items.some(i=>i.ticked&&i.blocked)){render();return;}
+    // Lines moving between journals: a journal that gives lines away is changed first.
+    const gain=it=>it.input.lines?it.input.lines.length-(((jvFind(it.input.id)||{}).lines)||[]).length:0;
+    const ej=todo.filter(i=>i.type==='edit_journal').sort((a,b)=>gain(a)-gain(b));for(let k=0,q=0;k<todo.length;k++)if(todo[k].type==='edit_journal')todo[k]=ej[q++];
+    const lx=linesCheck(todo);if(lx){CHAT.view.push({t:'err',kind:'apply',text:`Nothing was applied: ${lx}.`});render();return;}
+    // Closed months the set changes are reopened first and closed again after it (owner's rule, 2026-12-10).
+    const why=setWhy(set);let reopened=[];
+    try{reopened=reopenFor(todo,why);}catch(e){scheduleDriveSave();renderAll();CHAT.view.push({t:'err',kind:'apply',text:`Nothing was applied: ${String(e&&e.errors?e.errors.join(' · '):e&&e.message||e)}`});render();return;}
     const done=[];let fail=null;
     for(const it of todo){try{T[it.type].apply(it,set);done.push(it);}catch(e){fail={it,msg:String(e&&e.errors?e.errors.join(' · '):e&&e.message||e)};break;}}
     if(fail){
       for(const it of done.slice().reverse())try{T[it.type].undo(it);}catch(e){console.error('Ask Claude rollback failed',e);}
+      const left0=closeAgain(reopened,why);
+      if(left0.length)CHAT.view.push({t:'note',tone:'warn',text:`${left0.map(mLong).join(', ')} stayed open: closing ${left0.length===1?'it':'them'} again didn’t work. Close ${left0.length===1?'it':'them'} in Books › Periods.`});
       scheduleDriveSave();renderAll();
       CHAT.view.push({t:'err',kind:'apply',text:`Nothing was applied: ${fail.it.summary} failed (${fail.msg}). Every change made before it was taken back.`});render();return;
     }
     const at=stamp(),log={id:'as-'+set.id,at,text:String(set.text||CHAT.firstText||'').slice(0,200),items:done.map(i=>({type:i.type,summary:i.summary,ref:i.ref||i.target}))};
     STATE.aiLog=[...(Array.isArray(STATE.aiLog)?STATE.aiLog:[]),log].slice(-LOG_MAX);
-    set.applied={at,items:done,logId:log.id,undoneAt:null,skipped:[]};
+    const left=closeAgain(reopened,why);
+    set.applied={at,items:done,logId:log.id,undoneAt:null,skipped:[],reopened};
+    if(left.length)CHAT.view.push({t:'note',tone:'warn',text:`${left.map(mLong).join(', ')} stayed open: closing ${left.length===1?'it':'them'} again didn’t work. Close ${left.length===1?'it':'them'} in Books › Periods.`});
     scheduleDriveSave();renderAll();
     toast(`Applied ${done.length} change${done.length===1?'':'s'}`,{action:'Undo',onAction:()=>undoAll(set),duration:8000});
     SET=null;render(true);
   }
   function undoAll(set){
     const a=set&&set.applied;if(!a||a.undoneAt)return;
-    const skipped=[];
+    const skipped=[];let reopened=[];
+    try{reopened=reopenFor(a.items,UNDO_WHY);}catch(e){console.error('Ask Claude: reopen for undo failed',e);}
     for(const it of a.items.slice().reverse()){
       if(T[it.type].changed(it)){skipped.push({summary:it.summary,why:'changed since'});continue;}
       try{T[it.type].undo(it);}catch(e){const m=String(e&&e.errors?e.errors.join(' · '):e&&e.message||e);skipped.push({summary:it.summary,why:m});}
     }
+    const left=closeAgain(reopened,UNDO_WHY);
+    if(left.length)CHAT.view.push({t:'note',tone:'warn',text:`${left.map(mLong).join(', ')} stayed open after the undo: closing ${left.length===1?'it':'them'} again didn’t work. Close ${left.length===1?'it':'them'} in Books › Periods.`});
     a.undoneAt=stamp();a.skipped=skipped;
     const log=(STATE.aiLog||[]).find(x=>x.id===a.logId);if(log)log.undoneAt=a.undoneAt;
     scheduleDriveSave();renderAll();
@@ -964,6 +1149,15 @@
       case'tick_checklist':return`${escH(mLong(i.month))} · entry ${escH(i.entry)}<br>${ba(it.before?'Posted':'Not posted',it.after?'Posted':'Not posted',txt,txt)}`;
       case'set_declared':return`${escH(i.account)} ${escH(accName(i.account))} in the SPT<br>${ba(it.before?'Declared':'Not declared',it.after?'Declared':'Not declared',txt,txt)}`;
       case'sort_statement_line':case'decide_alert':return`${escH(dayShort(it.line.date))} · ${escH(it.line.desc)} · ${money(it.line.amount)}<br><span class="as-item-sub">${escH(it.line.account)}</span><br>${ba(it.before,it.after,txt,txt)}`;
+      case'edit_journal':{const b=it.before,a=it.after,parts=[];
+        if(a.date!==b.date)parts.push(`Date ${ba(dayShort(b.date),dayShort(a.date),txt,txt)}`);
+        if(a.description!==b.description)parts.push(`Description ${ba(b.description||'—',a.description,txt,txt)}`);
+        if(a.refNo!==b.refNo)parts.push(`Reference ${ba(b.refNo||'—',a.refNo||'—',txt,txt)}`);
+        if(a.lines)parts.push(`Lines: ${a.lines.map(l=>`${escH(l.account)} ${money(Math.abs(R(l.amount)))} ${l.amount<0?'Cr':'Dr'}${l.memo?' · '+escH(l.memo):''}`).join('; ')}`);
+        return`<b>${escH(it.jno)}</b><br>${parts.join('<br>')}`;}
+      case'combine_journals':return`Into <b>${escH(it.jno)}</b> · ${escH(dayShort(it.after.date))} · ${escH(it.after.description)} · ${money(it.after.total)}<br><span class="as-item-sub">Voided and pointing to it: ${it.before.numbers.slice(1).map(escH).join(', ')}</span>`;
+      case'rename_transaction':return`${escH(dayShort(it.tx.date))}${it.tx.amount!=null?' · '+money(it.tx.amount):''}<br>${ba(it.before,it.after,txt,txt)}`;
+      case'make_accurate_import':return`One adjusting journal dated ${escH(dayShort(i.asOf))} · ${i.lines.length} account${i.lines.length===1?'':'s'} · ${money(it.after.total)}<br><span class="as-item-sub">Downloaded on Apply; importing it into Accurate is a separate step.</span>`;
       case'match_statement_line':return`${escH(dayShort(it.line.date))} · ${escH(it.line.desc)} · ${money(it.line.amount)}<br><span class="as-item-sub">${escH(it.line.account)}</span><br>${ba(it.before,'Matched to '+[it.with.desc,it.with.date?dayShort(it.with.date):''].filter(Boolean).join(' · '),txt,txt)}${it.with.amount!=null?' · '+money(it.with.amount):''}`;
     }
     return escH(it.summary);
@@ -972,7 +1166,7 @@
     if(!it.blocked)return'';const lock=lockMsg(it.blocked);
     const page=lock?'periods':{set_category:'overview',set_note:'overview',set_budget:'budgets',save_goal:'goals',add_journal:'journals',add_income:'income',add_manual_transaction:'overview',
       mark_card_paid:'cards',set_month_end_balance:'close',set_cash_type:'cash',tick_checklist:'close',set_declared:'accounts',
-      sort_statement_line:'checks',match_statement_line:'checks',decide_alert:'checks'}[it.type];
+      sort_statement_line:'checks',match_statement_line:'checks',decide_alert:'checks',edit_journal:'journals',combine_journals:'journals',rename_transaction:'overview',make_accurate_import:'journals'}[it.type];
     const why=lock?`${it.blocked.replace(/;.*$/,'')} — reopen it in Books › Periods first`:it.blocked;
     return`<span class="as-why" role="status">${escH(why)} <button class="bk-link" data-as="go" data-page="${escH(page)}">${escH(lock?'Periods':pageLabel(page))}</button></span>`;
   }

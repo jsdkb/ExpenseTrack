@@ -21,15 +21,19 @@ can explain this and offer `navigate` instead.
 
 **Not available:**
 - deleting, hiding, voiding or removing anything (transactions, card markers, budgets, goals,
-  drafts, journals, accounts, rules);
-- editing an amount or a merchant, splits, FX rates;
+  drafts, journals, accounts, rules); the only void is the one `combine_journals` makes, and Undo
+  all restores it;
+- editing an amount, splits, FX rates (renaming a spending row's merchant is `rename_transaction`,
+  2026-12-10);
 - merchant, pattern, auto-note and date-category rules; approving a subscription; card-balance
   exclusions;
 - chart of accounts changes (add, edit, archive, retained earnings), re-code;
-- periods, set-up, seed, import, merge;
+- periods by hand, set-up, seed, import, merge (a change set that edits or combines posted
+  journals reopens a closed month and closes it again itself, 2026-12-10; a locked month stops it);
 - file imports, backup and restore, Settings, the API key or model, sign-in, sync;
-- month-end mapping and counter-accounts, posting the month-end entry, Accurate exports;
-- editing a journal that is already posted;
+- month-end mapping and counter-accounts, posting the month-end entry, the month-end and income
+  Accurate exports; importing anything into Accurate (`make_accurate_import` only downloads a file);
+- changing a year-end journal, a void journal or a draft, or the amount of any journal line;
 - on Checks (2026-12-10): payer rules ("all from this payer"), undoing or unmatching what the owner
   decided there, choosing which accounts Checks covers, and anything on an account Checks does not
   cover.
@@ -90,6 +94,8 @@ keeps the same headers, fallback beta and error kinds, and it never adds the key
 | `net_worth` | `months` (optional, ≤ 24) | `wTotals` per month: assets, liabilities, net, and the groups |
 | `checks_status` (2026-12-10) | optionally `account` (id or label), `period` | `ETStatements.checksModel()`, the covered accounts only. No account: `{covers, checkingFrom, accounts: [{id, label, kind, open, periods (newest 6): {id, label, start, end, statement, open, out, in}}]}`, each side `{statement, app, ignored, difference}`. With an account: one period (default the newest with something open) and its rows `{id, kind, date, desc, sub?, statement, app, as, open, ignored?, actions}`; `actions` only on open rows, from spend, income, match, own, ignore, exclude, keep |
 | `match_candidates` (2026-12-10) | `kind` (`line` \| `alert`), `id` | `ETStatements.ai.candidates`: the item and at most 10 candidates `{kind, id, date, desc, sub, amount, amountApart, daysApart}`, best first. Refused for an item on an account Checks does not cover |
+| `get_journal` (2026-12-10) | `journal` (id or number) | One journal in full: number, kind, status, date, description, reference, `linked` (a spending row or receipt), the period state, `reopens` (the months a change would reopen) or `locked`, and each line `{line, account, accountName, amount, memo, fx?, statementLine?}`; `line` is `<journal id>#<index>` |
+| `accurate_compare` (2026-12-10) | — | `ledgerAccurateCompare(BOOKS_DATA)`: Accurate's last nightly copy against the book on the copy's `glAsOf` (year-end journals left out, as the copy has no closing), codes through the re-code maps both ways. Each differing account `{code, accurateCode, name, mine, accurate, difference}` (debit positive), `notInAccurate`, `netOfDifferences`, `asOf` |
 
 ## 4. Action tools
 
@@ -119,6 +125,10 @@ it is called. Only then is the item **queued** in the turn's change set; nothing
 | `sort_statement_line` (2026-12-10) | `line_ids[]` (1–200), `as` (`spend` \| `ignore` \| `own`) | Each line exists, is on an account Checks covers, after its start date, on a bank account (card lines are matched automatically), open; `spend` only for a charge | `stmtFix.sort[id] = {as}`, and for `own` `cashTypeOverrides[id] = 'own-transfer'`, as `sortLines` does (never `sortPayer`) | Put back the earlier entry (or a dated removal) and the earlier tag (or `null`) |
 | `match_statement_line` (2026-12-10) | `line_id`, `kind` (`alert` \| `manual` \| `income`), `id` | The line is covered and the item is in `match_candidates` for it; in one change set an item matches one line only, and an alert is either matched or decided | Money out: `stmtFix.pair[line] = {key}` (as `pairLine`); money in: the receipt's `stmtLine` and `stmtMatch` (as `matchIncome`) | Put back the earlier pair, or the earlier receipt |
 | `decide_alert` (2026-12-10) | `alert_id`, `decision` (`keep` \| `exclude`) | An undecided review alert on a covered card, after the start date | `stmtFix.review[key] = {decision}` (as `decide`) | Put back the earlier entry (or a dated removal) |
+| `edit_journal` (2026-12-10) | `journal`, `date`, `description`, `ref_no` (each null keeps it), `lines` (null keeps them; else `[{line, account, memo}]`) | A posted journal, not year-end; lines are existing lines by id (this journal's, or moved from another posted journal the set also edits), each keeps its amount, fx and statement link, an account change goes to a posting account, the journal balances; no month in the change is locked. At Apply every line of an edited journal must end in exactly one journal of the set | `ledgerEdit` (history and audit kept, number kept) | `ledgerEdit` back to the content before |
+| `combine_journals` (2026-12-10) | `journals[]` (2–20), `date`, `description` (null keeps the earliest's) | Posted, not year-end; only the earliest may be linked to a spending row or receipt; the combined lines balance; no locked month | The others are voided ("Combined into JV/…"), then the earliest gets every line and keeps its number | The earliest back to its content, then `ledgerRestore` each voided one (same number) |
+| `rename_transaction` (2026-12-10) | `transaction_ids[]` (1–200), `name` (≤ 80) | Each transaction exists | `STATE.txEdits[id].merchantClean`, as the Edit form stores it | Put back the earlier edit (or remove it) |
+| `make_accurate_import` (2026-12-10) | — | An Accurate copy is loaded; something differs; every differing account is in Accurate; the differences net to zero (a rounding remainder up to one rupiah per line goes to the month-end differences account) | Downloads `<book>-match-<asOf>.json` (the month-end file format, Accurate codes, one journal dated `asOf`) and keeps `STATE.accurateMatch[key] = {sig, asOf, file, lines, at}` | A dated removal of the record; the downloaded file stays |
 
 `add_income` also takes an optional `statement_line` (2026-12-10): an open money-in line on a
 covered account whose amount equals `amount`. The receipt is saved with `stmtLine` (the link the
@@ -253,6 +263,23 @@ then `end_turn`), and the fake key is `sk-ant-test-0000`. The suite covers:
     shows the month's typed income total instead of account balances. The cash type lines always show
     in, out and into investments, also when a total does not move.
 12. **Requests** time out after 120 s each; the header's model name is derived from the model id.
+14. **Posted journals and the Accurate match (2026-12-10, owner's rules).** A change set that
+    edits or combines posted journals reopens every closed month from the earliest one it touches
+    (latest first) before its items run and closes them again (earliest first) after, with the reason
+    "Ask Claude: <the request>"; December reposts its year-end journal. A failure takes everything
+    back, the reopen included; Undo all wraps its undo the same way. A locked month refuses the item.
+    Journals that give lines away are edited before the ones that receive them, so a statement-linked
+    line is never in two posted journals at once. When the matching journal comes back in the next
+    Accurate copy, `mergeBooks` marks it `accurateMatch` (same signature): it stays a draft, labelled
+    on Journals, left out of the Accurate drafts to review and of Post all, and posting it is refused.
+    The Accurate file is made from the book as it is now, so it never shares a change set with
+    `edit_journal` or `combine_journals` (refused when proposed, and again at Apply). A swap of
+    statement-linked lines between journals whose line counts change alike can still meet the
+    book's double-count check at Apply; it is then taken back whole, and the owner splits it into
+    two change sets. A month that can't be closed again after Apply, a failure or Undo all is named
+    in a note.
+    Tests: `tests/test_assistant_journals.py`.
+
 13. **Checks (2026-12-10).** The Checks tools write through `ETStatements.ai` (no toast, no render);
     Apply all then saves and renders once, and the render's refresh runs the matching again. The
     affected lines are worked out from the rows of `checksModel` as they are before Apply, not by a

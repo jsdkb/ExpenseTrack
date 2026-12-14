@@ -1478,6 +1478,7 @@ function mergeStates(remote, local){
   for (const k of new Set([...Object.keys(remote.stmtFix||{}), ...Object.keys(local.stmtFix||{})]))
     merged.stmtFix[k] = newerByKey((remote.stmtFix||{})[k], (local.stmtFix||{})[k]);
   merged.cardMap = newerByKey(remote.cardMap, local.cardMap);
+  merged.accurateMatch = newerByKey(remote.accurateMatch, local.accurateMatch);
   merged.catAccounts = newerByKey(remote.catAccounts, local.catAccounts);
   merged.budgets = newerByKey(remote.budgets, local.budgets);
   merged.goals = newerById(remote.goals, local.goals);

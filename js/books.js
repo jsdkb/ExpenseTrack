@@ -412,7 +412,8 @@
     const bal=dr===cr&&dr>0,en=EN();
     const tools=en&&typeof en.voucherTools==='function'?en.voucherTools(j)||'':'';
     const lock=/\ben-lock\b/.test(tools)?'':lockNote(j);
-    const errs=j.status==='draft'&&j.errors&&j.errors.length?`<div class="bk-errs" id="bkVErrs">${j.errors.map(e=>`<div class="help err">${ic('triangle-alert','s16')}<span>${escH(e)}</span></div>`).join('')}</div>`:'';
+    const match=j.accurateMatch?`<div class="banner info" style="margin-bottom:12px">${ic('info')}<span class="msg">Your match to Accurate, already in your position. It stays a draft and is never posted.</span></div>`:'';
+    const errs=match+(j.status==='draft'&&j.errors&&j.errors.length?`<div class="bk-errs" id="bkVErrs">${j.errors.map(e=>`<div class="help err">${ic('triangle-alert','s16')}<span>${escH(e)}</span></div>`).join('')}</div>`:'');
     const batch=en&&typeof en.batchBadge==='function'?en.batchBadge(j)||'':'';
     return`<div class="bk-vhead" id="bkVHead" data-id="${attr(j.id)}" data-status="${attr(j.status)}"><div class="eyebrow">${escH(dLong(j.date))}${j.refNo?` · <span id="bkVRef">${escH(j.refNo)}</span>`:''} · <span id="bkVCount">${j.lines.length} line${j.lines.length===1?'':'s'}</span></div>
         <div class="bk-vtitle" id="bkVNum">${numHTML(j)}</div>
@@ -457,7 +458,7 @@
     const kinds=['income','expense'].map(k=>`<option value="kind:${k}"${f.acc==='kind:'+k?' selected':''}>Any ${k} account</option>`).join('');
     const acc=`<select class="input me-select" data-bk="acc" data-p="journals" aria-label="Account">${accOptions(f.acc,{blank:'All accounts',extra:kinds})}</select>`;
     let sel=U.journals.sel?findJournal(U.journals.sel):null;if(!sel)U.journals.sel=null;
-    const drafts=f.status==='draft'?jFiltered().filter(j=>j.status==='draft'):[];
+    const drafts=f.status==='draft'?jFiltered().filter(j=>j.status==='draft'&&!j.accurateMatch):[];
     const postAll=drafts.length&&typeof ledgerPostDrafts==='function'?`<button class="btn btn-secondary btn-sm" data-bk="jpostall" id="bkJPostAll">${ic('plus','s16')}Post all (${drafts.length})</button>`:'';
     const newBtn=en&&typeof en.open==='function'?(typeof en.newEntryBtn==='function'?en.newEntryBtn('btn-primary'):`<button class="btn btn-primary btn-sm" data-bk="jnew">${ic('plus','s16')}New journal</button>`):'';
     return`${pageHead('Journals','Every journal in your book: drafts, posted and void. Only posted journals count in the reports.',`${newBtn}${xlBtn('journals')}${hideBtn()}`)}
@@ -917,7 +918,7 @@
     return s;
   }
   function leavesOfAll(c){const A=ax(),out=[c],st=[...(A.kids.get(c)||[])];while(st.length){const k=st.pop();out.push(k);for(const x of A.kids.get(k)||[])st.push(x);}return out;}
-  const ACTION={save:'Saved as draft',post:'Posted',edit:'Edited',void:'Voided','delete-draft':'Draft deleted',renumber:'Renumbered','accurate-differs':'Accurate’s version differs',
+  const ACTION={save:'Saved as draft',post:'Posted',edit:'Edited',void:'Voided',restore:'Restored','delete-draft':'Draft deleted',renumber:'Renumbered','accurate-differs':'Accurate’s version differs',
     add:'Added',archive:'Archived',close:'Closed',reopen:'Reopened',lock:'Locked',unlock:'Unlocked',recode:'Moved to the ERP chart',migrate:'Moved to the new book format',start:'Book started'};
   const ENTITY={journal:'Journals',account:'Accounts',period:'Periods',chart:'Chart',settings:'Settings',book:'Book'};
   function openAccountHistory(code){
@@ -1129,7 +1130,7 @@
       case'jopen':jSelect(el.dataset.id);return;
       case'vopen':if(ACTIVE_TAB==='journals'&&!isMobile()&&$('bkVPanel')){if(typeof closeAllSheets==='function')closeAllSheets();jSelect(el.dataset.id);}else openVoucherSheet(el.dataset.id);return;
       case'jnew':{const en=EN();if(en&&typeof en.open==='function')en.open();return;}
-      case'jpostall':{const ids=jFiltered().filter(j=>j.status==='draft').map(j=>j.id);if(!ids.length)return;
+      case'jpostall':{const ids=jFiltered().filter(j=>j.status==='draft'&&!j.accurateMatch).map(j=>j.id);if(!ids.length)return;
         try{const r=ledgerPostDrafts(ids);toast(`${r.posted.length} posted${r.failed.length?` · ${r.failed.length} need fixing first`:''}`);}catch(e){toast(errText(e));}renderAll();return;}
       case'goperiods':if(el.dataset.y)U.periods.year=+el.dataset.y;go('periods');return;
       case'glmore':U.ledger.more.add(el.dataset.code);renderAll();return;

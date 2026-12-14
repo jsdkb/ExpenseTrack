@@ -267,7 +267,7 @@
         kind,status:v.status,date:v.date,description:v.description||'',debit:debitOf(v),
         lines:(v.lines||[]).map(l=>{const q={account:l.account,amount:l.amount,memo:l.memo||''};if(l.fx)q.fx={...l.fx};if(l.stmtLine)q.stmtLine=l.stmtLine;return q;}),
         createdAt:v.createdAt||null,postedAt:v.postedAt||null,updatedAt:v.updatedAt||null,changes:(v.history||[]).length};
-      for(const k of['srcKey','source','type','twin','batch','ref','why'])if(v[k])o[k]=v[k];
+      for(const k of['srcKey','source','type','twin','accurateMatch','batch','ref','why'])if(v[k])o[k]=v[k];
       if(v.status==='draft')o.errors=v1?[]:validateIn(x,v,{});
       return o;}).sort((p,q)=>cmp(p.date,q.date)||cmp(p.number||'~',q.number||'~')||cmp(p.id,q.id));
   }
@@ -581,6 +581,7 @@
   function opPostDraft(x,id,o){
     o=o||{};const cur=x.vouchers[id];if(!cur||cur.status==='deleted')throw err('No such journal');
     if(cur.status!=='draft')throw err(`This journal is already ${cur.status}`);
+    if(cur.accurateMatch)throw err('This is your match to Accurate; your book already has these balances, so it is never posted');
     const errs=validateIn(x,cur,{});if(errs.length)throw err(errs);
     const c=postClash(x,cur,kindOfV(cur),id);if(c)throw clashErr(c);
     const t=now(),b=jContent(cur);cur.status='posted';cur.number=takeNo(x,cur.date.slice(0,4));cur.postedAt=t;cur.updatedAt=t;cur.at=t;
@@ -620,6 +621,32 @@
       const om=String(cur.date).slice(0,7),os=periodState(x,om);if(os!=='open')throw err(`This journal is in ${mLabel(om)}, which is ${os}`);}
     const t=now(),b=jContent(cur);cur.history=[...(cur.history||[]),{at:t,why:cut(why||'Voided',200),before:before(cur)}];
     cur.status='void';cur.updatedAt=t;cur.at=t;audit(x,'journal',id,'void',{reason:why,before:b,after:jContent(cur),id:o.auditId});return true;
+  }
+  // Undo for Ask Claude: a void journal (not a year-end one) is posted again under its own number.
+  function opRestore(x,id,why){
+    const cur=x.vouchers[id];if(!cur||cur.status==='deleted')throw err('No such journal');
+    if(cur.status!=='void')throw err('This journal is not void');
+    if(kindOfV(cur)==='year-end')throw err('A year-end journal comes back by closing December again');
+    const om=String(cur.date).slice(0,7),os=periodState(x,om);if(os!=='open')throw err(`This journal is in ${mLabel(om)}, which is ${os}`);
+    const errs=validateIn(x,{date:cur.date,lines:cur.lines},{});if(errs.length)throw err(errs);
+    const c=postClash(x,{ref:cur.ref,lines:cur.lines},kindOfV(cur),id);if(c)throw clashErr(c);
+    const t=now(),b=jContent(cur);cur.history=[...(cur.history||[]),{at:t,why:cut(why||'Restored',200),before:before(cur)}];
+    cur.status='posted';cur.updatedAt=t;cur.at=t;audit(x,'journal',id,'restore',{reason:why,before:b,after:jContent(cur)});return id;
+  }
+  // Each account's posted balance up to a date (debit positive). Year-end journals can be left out,
+  // to compare with Accurate's export, which has no closing applied.
+  function balancesAtIn(x,date,o){
+    const out={};for(const v of Object.values(x.vouchers)){
+      if(!isPosted(v)||String(v.date)>date)continue;if(o&&o.excludeYearEnd&&kindOfV(v)==='year-end')continue;
+      for(const l of v.lines||[]){const k=String(l.account);out[k]=(out[k]||0)+(Number(l.amount)||0);}}
+    for(const k of Object.keys(out))if(Math.abs(out[k])<0.5)delete out[k];return out;
+  }
+  // The months to reopen so M can change: M and every later closed month (closed months are a
+  // prefix of the book). A locked month in the chain stops it.
+  function reopenPlanIn(x,M){
+    const out=[];let m=M,n=0;
+    while(periodState(x,m)!=='open'&&n++<600){if(periodState(x,m)==='locked')return{locked:m,months:[]};out.push(m);m=nextMonth(m);}
+    return{months:out};
   }
 
   /* ── Accounts ── */
@@ -962,6 +989,9 @@
     const s=x.source;s.book=(b.source&&b.source.book)||s.book||'';s.exportedOn=(b.source&&b.source.exportedOn)||s.exportedOn||'';
     s.balancesAsOf=maxS(s.balancesAsOf,b.source&&b.source.balancesAsOf);s.booksGeneratedAt=maxS(s.booksGeneratedAt,iso(b.generatedAt));
   }
+  // Signatures of the match journals the owner downloaded for Accurate (STATE.accurateMatch, Drive only).
+  function matchSigs(){const m=(typeof STATE!=='undefined'&&STATE&&STATE.accurateMatch)||{};
+    return new Set(Object.values(m).filter(e=>e&&!e.deleted&&e.sig).map(e=>e.sig));}
   function mergeBooks(x,b){
     const at=iso(b.generatedAt),t=now(),r={new:0,refreshed:0,changedPosted:0,skipped:0};
     const linkedTo=new Set(Object.values(x.links||{})),bySig=new Map();
@@ -974,6 +1004,7 @@
         if(linkedTo.has(id)||(x.pending[id]&&x.pending[id].status==='accepted')){r.skipped++;continue;}   // the /1 book already had it, linked or added
         const j={id,srcKey:key,kind:'accurate',status:'draft',number:null,...y,createdAt:t,updatedAt:t,postedAt:null,at:t,history:[],feedSig:sig,feedAt:at,chartVer:stampOf(x)};
         const tw=bySig.get(sigOf(y));if(tw)j.twin=tw;
+        const mt=matchSigs();if(mt.has(contentSig(y)))j.accurateMatch=true;   // the owner's own "match Accurate to my book" journal coming back
         x.vouchers[id]=j;audit(x,'journal',id,'save',{reason:'From Accurate',after:jContent(j)});r.new++;continue;}
       if(cur.feedSig===sig||cur.status==='deleted')continue;
       if(!cur.feedSig&&contentSig(cur)===sig){cur.feedSig=sig;continue;}
@@ -1441,7 +1472,7 @@
   function ledgerFindSpending(ref,stmtLine){const x=live();return x&&(ref||stmtLine)?findSpendingIn(x,ref||null,stmtLine||null):null;}
   function ledgerPostDraft(id,o){return run('post',x=>opPostDraft(x,id,o));}
   function ledgerPostDrafts(ids,o){
-    return run('post',x=>{const list=ids==null?Object.values(x.vouchers).filter(v=>v&&v.status==='draft'&&(!o||!o.kind||kindOfV(v)===o.kind)).sort((p,q)=>cmp(p.date,q.date)||cmp(p.id,q.id)).map(v=>v.id):[].concat(ids);
+    return run('post',x=>{const list=ids==null?Object.values(x.vouchers).filter(v=>v&&v.status==='draft'&&!v.accurateMatch&&(!o||!o.kind||kindOfV(v)===o.kind)).sort((p,q)=>cmp(p.date,q.date)||cmp(p.id,q.id)).map(v=>v.id):[].concat(ids);
       const posted=[],failed=[];for(const id of list){try{opPostDraft(x,id,o);posted.push(id);}catch(e){failed.push({id,errors:e.errors||[String(e.message||e)]});}}
       return{posted,failed};});
   }
@@ -1474,7 +1505,30 @@
   }
   function ledgerCodeMap(){const x=live();return x?codeMapOf(x):{};}
   function ledgerResolveCode(code){const x=live();return x?resolveIn(x,code):String(code);}
-  function ledgerAccurateDrafts(){const v=ledgerView('journals');return v?v.filter(j=>j.status==='draft'&&j.kind==='accurate'):[];}
+  function ledgerAccurateDrafts(){const v=ledgerView('journals'),x=live();return v?v.filter(j=>j.status==='draft'&&j.kind==='accurate'&&!(x&&x.vouchers[j.id]&&x.vouchers[j.id].accurateMatch)):[];}
+  function ledgerRestore(id,why){return run('edit',x=>opRestore(x,id,why));}
+  function ledgerBalancesAt(date,o){const x=live();return x?balancesAtIn(x,String(date),o):{};}
+  function ledgerReopenPlan(M){const x=live();return x?reopenPlanIn(x,M):{months:[]};}
+  // Accurate's export (books.json) against this book on the export's date, every account. Codes go
+  // through the re-code maps both ways. diff = this book − Accurate (debit positive).
+  function ledgerAccurateCompare(books){
+    const x=live();if(!x)throw err('Your book is not set up yet');
+    if(!books||!books.balances||!Array.isArray(books.months)||!books.months.length)throw err('No Accurate copy is loaded yet');
+    const lastM=books.months[books.months.length-1],src=books.source||{};
+    const asOf=validDate(src.glAsOf)?src.glAsOf:monthEnd(lastM),acc=books.balances[lastM]||{};
+    const toMine={},toAcc={},accBy={};
+    for(const a of books.accounts||[]){const c=String(a.id!=null?a.id:a.code);if(!c)continue;const m=resolveIn(x,c);toMine[c]=m;
+      if(!(m in toAcc)||Math.abs(acc[c]||0)>Math.abs(acc[toAcc[m]]||0))toAcc[m]=c;}
+    for(const[c,v]of Object.entries(acc)){const m=toMine[c]||resolveIn(x,c);if(!(m in toAcc))toAcc[m]=c;accBy[m]=(accBy[m]||0)+(Number(v)||0);}
+    const mine=balancesAtIn(x,asOf,{excludeYearEnd:true}),rows=[],missing=[];
+    for(const m of new Set([...Object.keys(mine),...Object.keys(accBy)])){
+      const a=x.accounts[m]||null,me=Math.round(mine[m]||0),ac=Math.round(accBy[m]||0),d=me-ac;
+      const r={code:m,accurateCode:toAcc[m]||null,name:a?a.name:m,mine:me,accurate:ac,diff:d};
+      if(!r.accurateCode&&d)missing.push(r);rows.push(r);}
+    rows.sort((p,q)=>cmp(p.code,q.code));
+    return{asOf,month:lastM,book:src.book||'',generatedAt:books.generatedAt||null,codes:toAcc,rows,differs:rows.filter(r=>r.diff),missing,
+      total:rows.reduce((s,r)=>s+r.diff,0)};
+  }
   function ledgerExport(){const x=live();if(!x)throw err('Your book is not set up yet');return cp(x);}
   // Merges a backup (or another copy) into the book: per entry, the newer change wins; nothing in
   // the book is replaced wholesale and nothing is removed. A /1 backup is migrated first.
@@ -1494,7 +1548,7 @@
   function ledgerCounts(){
     const x=live();if(!x)return null;
     const vs=Object.values(x.vouchers).filter(Boolean),c=s=>vs.filter(v=>v.status===s).length;
-    return{vouchers:c('posted'),posted:c('posted'),drafts:c('draft'),void:c('void'),accurateDrafts:vs.filter(v=>v.status==='draft'&&kindOfV(v)==='accurate').length,
+    return{vouchers:c('posted'),posted:c('posted'),drafts:c('draft'),void:c('void'),accurateDrafts:vs.filter(v=>v.status==='draft'&&kindOfV(v)==='accurate'&&!v.accurateMatch).length,
       accounts:Object.keys(x.accounts).length,lines:Object.keys(x.cash.txns).length,statements:Object.keys(x.cash.statements).length,
       audit:(x.audit||[]).length,lastImport:x.imports.length?x.imports[x.imports.length-1]:null};
   }
@@ -1672,6 +1726,7 @@
     ledgerValidate,ledgerWarnings:warningsOf,ledgerPost,ledgerSaveDraft,ledgerPostDraft,ledgerPostDrafts,ledgerDeleteDraft,ledgerCopy,ledgerEdit,ledgerVoid,ledgerJournal,
     ledgerAddAccount,ledgerEditAccount,ledgerArchiveAccount,ledgerSetRetainedEarnings,ledgerSettings,
     ledgerPeriods,ledgerPeriodState,ledgerCloseChecklist,ledgerClosePeriod,ledgerReopenPeriod,ledgerLockPeriod,ledgerUnlockPeriod,
+    ledgerRestore,ledgerBalancesAt,ledgerReopenPlan,ledgerAccurateCompare,
     ledgerAudit,ledgerStart,ledgerStandardChart:standardChart,ledgerRecodeProposal,ledgerRecode,ledgerCodeMap,ledgerResolveCode,ledgerAccurateDrafts,ledgerMigration,
     ledgerExport,ledgerMergeIn,ledgerSeed,ledgerGate:()=>cp(GATE),ledgerOnImport,ledgerImport,ledgerFlush,ledgerCounts,
     ledgerInAccurate,ledgerCashIdRemap:cashIdRemap,ledgerRemapCashRefs:remapCashRefs,ledgerSettingsHTML,resetLedger,

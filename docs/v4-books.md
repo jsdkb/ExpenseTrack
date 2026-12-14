@@ -270,6 +270,9 @@ A code on a line that is not in the chart (only possible in migrated data) shows
 | `ledgerDeleteDraft(id, why?)` / `ledgerCopy(id)` | drafts only / new draft from any journal → id |
 | `ledgerEdit(id, v, why)` / `ledgerVoid(id, why)` | §2 (void → false if already void) |
 | `ledgerJournal(id)` | a copy of one journal (with history), or null |
+| `ledgerRestore(id, why)` (2026-12-10) | Undo all of Ask Claude only: a void journal (not year-end) is posted again under its own number, in an open month, when its lines still validate and clash with nothing; history entry and audit `restore` |
+| `ledgerBalancesAt(date, {excludeYearEnd?})` / `ledgerReopenPlan(M)` (2026-12-10) | each account's posted balance up to `date` (debit positive) / `{months}` to reopen so `M` can change (M and every later closed month), or `{locked, months: []}` |
+| `ledgerAccurateCompare(books)` (2026-12-10) | Accurate's `books.json` against the book on its `glAsOf` (year-end journals left out): `{asOf, month, book, generatedAt, codes (book code → Accurate code), rows, differs, missing, total}`, `diff` = book − Accurate |
 | `ledgerAddAccount(acc)` / `ledgerEditAccount(code, patch, why?)` / `ledgerArchiveAccount(code, why?)` | §4 |
 | `ledgerSetRetainedEarnings(code)` / `ledgerSettings()` | `{retainedEarnings, firstMonth, at}` |
 | `ledgerPeriods(year)`, `ledgerPeriodState(M)`, `ledgerCloseChecklist(M, reason?)` | §3 |
@@ -303,6 +306,10 @@ nothing until the book exists):
     version`, audit `save`). For a posted (or void) journal it only adds one audit note
     `accurate-differs` per Accurate version (`feedSig` remembers it); the journal is untouched.
   - An unknown code makes that draft fail its checks until the account is added.
+  - (2026-12-10) A journal whose `contentSig` equals one of the owner's match files
+    (`STATE.accurateMatch`, made by Ask Claude's `make_accurate_import`) is marked `accurateMatch`: it
+    stays a draft, is labelled on Journals, is left out of `ledgerAccurateDrafts`, `accurateDrafts`
+    and Post all, and `ledgerPostDraft` refuses it (the book already has those balances).
   - Banner: "n new drafts from Accurate · m drafts refreshed", *Review* → Settings › Your book.
   - Import log `{at, kind, generatedAt, from, added, new, refreshed, changedPosted, …}`.
 - **wealth** — never adds an account; fills side / group / investment / active / plKind only where

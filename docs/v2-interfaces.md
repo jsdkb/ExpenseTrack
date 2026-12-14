@@ -183,6 +183,11 @@ no page itself: it extends built-in pages through hooks and computes what the Ch
   `HISTORY_START` bounds `sortState`, `checksModel`, `matchState` and `checkCounts`, and the
   `txnBadges` "Check" chip is dropped before it. `reconcile` ignores it: matching, statement
   additions and spending totals are the same with or without a start date.
+- **Accurate match files (2026-12-10).** `STATE.accurateMatch[key]` `{sig, asOf, file, lines, at}`, or a
+  dated `{deleted: true, at}` after Undo all; merged per key (`newerByKey`). Written only by Ask
+  Claude's `make_accurate_import` when its file is downloaded. `sig` is the journal's `contentSig`
+  in book codes (`asOf#code:amount,…`); `mergeBooks` uses it to mark the journal as the owner's
+  match when it comes back from Accurate (docs/v4-books.md §9).
 - **Accounts to check (2026-12-10).** `STATE.stmtFix.cfg.accounts` `{ids: [statement account ids], at}`
   (a tombstone means every account; merged like every `stmtFix` entry; the ids come from the
   statement file and are never in the code). `ETStatements.checkAccounts()` → every rupiah statement

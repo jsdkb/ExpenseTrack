@@ -1615,11 +1615,19 @@ Web: the drawer opens on the right; the page stays visible and usable on the lef
   - **Title:** "Change set · n changes", then a one-line summary from Claude.
   - **Groups**, each with its own tick box, in this order: Categories, Notes, Budgets, Goals,
     Journals, Income, Manual transactions, Card paid-through, Month-end balances, Cash movement
-    types, Checklist and SPT ticks, Checks.
+    types, Checklist and SPT ticks, Checks, Posted journals, Names, Accurate (the last three
+    2026-12-10).
   - **Checks items** (2026-12-10) show the statement line or alert (date · description · amount,
     then the account) and its state before → after ("Not in yet" → "Ignored" / "Between my
     accounts" / "Added to spending" / "Matched to …"; an alert "Not on statement" → "Kept in your
     totals" / "Excluded from your totals").
+  - **Posted journals items** (2026-12-10) show the journal number in bold, then each change before
+    → after (Date, Description, Reference), and for new lines each line as "account amount Dr/Cr ·
+    memo". A combine shows "Into **JV/…** · date · description · total" and, below in `--text-3`,
+    "Voided and pointing to it: JV/…, JV/…".
+  - **Names items** (2026-12-10) show date · amount, then the old name struck through → the new one.
+  - **Accurate item** (2026-12-10): "One adjusting journal dated … · n accounts · total", and below
+    "Downloaded on Apply; importing it into Accurate is a separate step."
   - **Each item** shows what changes, before → after: the old value struck through in `--text-3`,
     then the new value in `--text-1`.
   - **Transactions** use the compact transaction row (§8.9): date · merchant · amount ·
@@ -1634,7 +1642,12 @@ Web: the drawer opens on the right; the page stays visible and usable on the lef
     - the card's current outstanding;
     - the month-end difference per account;
     - cash in/out per affected month;
-    - on Checks, per account and statement: the open count and each side's difference.
+    - on Checks, per account and statement: the open count and each side's difference;
+    - for posted journals (2026-12-10): each account whose lines move, the months the set reopens as
+      one line ("November 2025 – September 2026 · 11 periods: Closed → Reopened, then closed
+      again"), "Year-end journal YYYY: Posted → Voided and posted again" when December is among
+      them, and for a combine the first journal's line count;
+    - the Accurate import file: "as of … → n lines, downloaded on Apply".
     A change that moves a total by more than 20%, or puts a budget over, is marked with a
     `--warn` dot.
   - **Blocked item:** `--bad-soft` background, the reason in plain words ("October is closed —
@@ -1819,7 +1832,7 @@ Checks
 - **Never twice.** A line added to spending cannot become a second journal from Cash movements
   (both rows carry the same statement line, and the book refuses the second); a line added as
   income is not offered for spending.
-- **Ask Claude** can open this page but has no tool that sorts or matches a line (§11.13).
+- **Ask Claude** sorts and matches lines on the accounts Checks covers (§11.13, 2026-12-10).
 - **States:** loading shows the page skeleton; a render problem shows the standard error card
   (§12). If `js/checks.js` fails to load, the app works as before: the review and statement lists
   are back under Credit cards › History and the `Check` chip opens them there.
