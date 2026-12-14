@@ -7,7 +7,8 @@ statement-corrected spending) 2026-11-03; v1.3 (simpler Chart of accounts and Mo
 filter kit, compare, §11.10b–c) 2026-11-11; v1.5 (Ask Claude assistant on every page, §11.13)
 2026-11-12; v1.6 (spending to journals, clearer chart merged with Accounts, grid journal editor,
 one-flow Month-end, §11.10d) 2026-11-13; v1.7 (statements in EO Ledger's layout, Reported tick,
-Reported CALS, §11.10e) 2026-12-10**
+Reported CALS, §11.10e) 2026-12-10; v1.8 (one Financial statements page with tabs, Hibah in
+Reported CALS, §11.10f) 2026-12-14**
 
 This document is the design source of truth for ExpenseTrack on web and mobile. Every UI change
 should follow it; anything that needs to break a rule here should update this file first.
@@ -111,7 +112,7 @@ anywhere, and a home screen organised like a financial statement rather than a r
 | **Cash Movements** | Money in vs out per month, where it came from / went, accounts with statement tie-out, re-taggable transactions | `cash-movements.json` (`et-cash/1`) from the local bank-statement pipeline | Shipped 2026-10-22 |
 | **Income** | Income the user types in (date, payer, receiving account, income account), one Accurate voucher per receipt | Drive file (`income`) | Shipped 2026-11-03 |
 | **Investment returns**, **SPT pack** (Wealth group) | Cost vs market and return per holding; year-end assets/liabilities, receivables, currency exposure for the tax return | Snapshot | v2 |
-| **Books** group | Chart of accounts, Journals, General ledger, Balance sheet, Reported CALS, Income statement, Trial balance (§11.10, §11.10e) | `books.json` (`et-books/1`) | v2 |
+| **Books** group | Chart of accounts, Journals, General ledger, Financial statements (Balance sheet · Income statement tabs), Reported CALS, Trial balance (§11.10, §11.10e, §11.10f) | `books.json` (`et-books/1`) | v2 |
 | **Plan** group | Budgets (pace per category), Goals (§11.12) | Drive file (`budgets`, `goals`) | v2 |
 | **Settings** | Appearance (theme), categories & rules, auto-note rules, date-category rules, FX rates, data (sync, export, sign out), about | Scattered controls today | Phase 1 |
 
@@ -1558,6 +1559,8 @@ Question: *"Do my reported assets move the way my reported income says they shou
   "(does not match the difference)" in `--bad`.
 - A muted note under it: "Reported means ticked in the Chart of accounts. Untick an account there
   to take it out."
+
+
 - Every figure opens the General ledger for its accounts and dates.
 - Clarified 2026-12-10 (as built, `js/cals.js`): the start figure is the balance at the end of that
   day and the period is the day after the start → the end; start figures open the ledger up to the start,
@@ -1566,6 +1569,32 @@ Question: *"Do my reported assets move the way my reported income says they shou
   "85.000.000", "Rp 85.000.000" or "-1.000"; Enter or Save stores it, an empty field + Save clears the
   year; a wrong entry shows an error under the field. The breakdown's open state is kept for the session.
   Phones: the calculation keeps two columns; the field and Save wrap under each other when narrow.
+
+### 11.10f One Financial statements page; Hibah in Reported CALS (2026-12-14)
+
+Owner, 2026-12-14: "Combine the Income statement and BS. Reported CALS should include Hibah as
+well." Answers: the two statements as tabs of one page; Hibah = the equity accounts named Hibah
+(EO Ledger's rule). Where this section and §11.10e disagree, this section wins.
+
+**Financial statements** (Books group, key `bs`, order 40, icon `scale`, short label "Statements"),
+replacing the separate Balance sheet and Income statement pages.
+- Page head "Financial statements"; its description and its Download Excel follow the open tab.
+- Under the head a segmented control (`seg`, as on Spending): **Balance sheet · Income statement**.
+  Each tab is the §11.10e statement card unchanged, with its own column-header dates, phone chips,
+  Excel file name, ledger links and check row. Default tab: Balance sheet.
+- The old Income statement key is an alias: every way in that named it (Ask Claude, links) opens
+  this page on the Income statement tab. Opening the page from the menu shows the Balance sheet
+  tab.
+
+**Reported CALS, + Hibah.** The calculation becomes Saldo awal · + Pendapatan · **+ Hibah** · −
+Biaya Hidup · = Expected reported assets · Actual · Difference.
+- + Hibah = the change from start to end in every equity account whose own name, or a parent
+  group's name, starts with "Hibah"; sub-line "Change in the Hibah accounts, <period>", or "No
+  Hibah account has a balance on these dates". The figure opens those accounts in the General
+  ledger for the period.
+- In "What makes up the difference", "Other equity changes" leaves the Hibah accounts out (sub-line
+  "Capital put in or taken out, Hibah left out"), so the total still equals the difference.
+- Excel carries the "+ Hibah" step.
 
 ### 11.10c Move to the ERP chart (2026-11-11)
 

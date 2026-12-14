@@ -1908,6 +1908,7 @@ let CHARTS={};
 let ACTIVE_BANK='all';
 let ACTIVE_TAB='home';               // home (js/home.js; falls back to overview) | overview (= Spending) | cards | … | settings | more
 let SPEND_VIEW='tx';                 // the Spending page's view (UX §11.2): tx (Transactions) | insights
+let STMT_VIEW='bs';                  // Books › Financial statements tab (UX §11.10f): bs (Balance sheet) | pl (Income statement)
 let CARDS_SUB='current';             // current | history | fx
 let CCP_EST_FROM='', CCP_EST_TO='';
 let CCP_CARD='all';                  // all | Maybank | OCBC CC
@@ -2432,10 +2433,14 @@ const TAB_TITLES={overview:'Spending',spending:'Spending',cards:'Credit cards',n
 // it (Net worth, Home, the SPT pack, Ask Claude) lands on the chart, with ACC_SEL kept for it.
 // Daily spending and Spending are one page (key `overview`, UX §11.2): the old key `spending` is
 // an alias that opens it on the Insights view. Any other way in opens it on Transactions.
-function tabAlias(t){return t==='accounts'?(pageByKey('coa')?'coa':'networth'):t==='spending'?'overview':t;}
+// The Balance sheet and Income statement are one Books page (key `bs`, UX §11.10f) with two tabs:
+// `bs` opens it on the Balance sheet tab, the old key `pl` is an alias that opens the Income statement tab.
+function tabAlias(t){return t==='accounts'?(pageByKey('coa')?'coa':'networth'):t==='spending'?'overview':t==='pl'&&pageByKey('bs')?'bs':t;}
 function setTab(t){
-  const ins=t==='spending';
+  const ins=t==='spending',sv=t==='bs'||t==='pl'?t:null;
   t=tabAlias(t);
+  if(sv&&t==='bs'&&t===ACTIVE_TAB&&STMT_VIEW!==sv){STMT_VIEW=sv;renderAll();window.scrollTo(0,0);return;}
+  if(sv&&t==='bs')STMT_VIEW=sv;
   if(t===ACTIVE_TAB){if(t==='coa'&&ACC_SEL){renderAll();return;}if(ins&&SPEND_VIEW!=='insights'){setSpendView('insights');return;}
     // Tapping Spending again while on Insights goes back to the Transactions view.
     if(!ins&&t==='overview'&&SPEND_VIEW==='insights'){setSpendView('tx');window.scrollTo(0,0);return;}

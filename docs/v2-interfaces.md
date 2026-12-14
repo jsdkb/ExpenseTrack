@@ -138,8 +138,9 @@ Pages:
   its Insights view, and stays reserved —, Credit cards 30; Net worth 10, Cash movements 20, Income 30, Accounts 40, Month-end 50). A `top` page with
   `order` below 10 comes first: Home is `order: 5`; Checks (js/checks.js) is `order: 40`. The
   resulting menu is Home · Spending · Credit cards · Checks · Wealth (Net worth, Cash movements, Income, Investment returns 35,
-  Accounts, Month-end, SPT pack 60) · Books (Chart of accounts, Journals, General ledger, Balance
-  sheet, Reported CALS, Income statement, Trial balance) · Plan (Budgets, Goals); Settings sits in the sidebar
+  Accounts, Month-end, SPT pack 60) · Books (Chart of accounts, Journals, General ledger, Financial
+  statements (Balance sheet · Income statement tabs, key `bs`; `pl` is an alias for its Income statement
+  tab, core `STMT_VIEW`), Reported CALS, Trial balance) · Plan (Budgets, Goals); Settings sits in the sidebar
   footer.
 - Landing page: `defaultTab()` = `home` when js/home.js registered it, else `overview`. The app
   starts on it and every sign-in (`onSignedIn`) returns to it.
@@ -458,12 +459,15 @@ pieces above and `ledgerLib.bs` / `ledgerLib.pl`; its own CSS is scoped `cl-`; i
 - Formula, with A_R / A_N reported / not-reported assets, L_R / L_N liabilities, Eq = `bs().totalEquity`
   (equity accounts + both earnings lines, so year-end closings net out), income / expense / net from
   `pl(start + 1, end)` (year-end journals left out), BH = `STATE.calsBH[end year].amount` (0 if none):
-  - expected = A_R(start) + income − BH; difference = A_R(end) − expected.
-  - breakdown: −expense · +BH · (ΔEq − net) "other equity changes" · ΔL_R · ΔL_N · −ΔA_N. While the
+  - H (2026-12-14) = Σ (end − start) over the Hibah accounts: equity rows whose own name, or a parent
+    group's name, starts with "Hibah" (case-insensitive; `ETCals.isHibah(row)`).
+  - expected = A_R(start) + income + H − BH; difference = A_R(end) − expected.
+  - breakdown: −expense · +BH · (ΔEq − net − H) "other equity changes" (Hibah codes left out) · ΔL_R · ΔL_N · −ΔA_N. While the
     book balances (A = L + Eq at both dates) it adds up to the difference exactly; the total row says
     "= difference ✓" when |sum − difference| < 1.
 - Ledger links: start figures open the ledger up to the start date; end figures and period lines
   from start + 1 to end; the earnings lines as on the Balance sheet.
-- `window.ETCals` = `{data(), parseRupiah(text), bhSave(year, text), bhRec(year), dates()}` (for tests;
+- `window.ETCals` = `{data(), parseRupiah(text), bhSave(year, text), bhRec(year), dates(), isHibah(row)}`; `data()` also
+  returns `hibah` and `hibahCodes` (for tests;
   `parseRupiah`: "85.000.000", "Rp 85.000.000", "-1.000" → whole rupiah, "" → null = clear, else NaN).
 - Excel: `reported-cals-<start>_<end>.xlsx`, the table, then the calculation and the breakdown.

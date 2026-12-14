@@ -811,9 +811,10 @@
     const z={totalIncome:0,totalExpense:0,net:0};
     return{f,p,c:c||z,cr,inc:merge(p.income,c&&c.income),exp:merge(p.expense,c&&c.expense)};
   }
-  function renderPL(){
-    const g=gateHTML('Income statement');if(g)return g;
-    const d=plData();if(!d)return`${pageHead('Income statement','')}<div class="card">${emptyHTML('triangle-alert','Pick a valid date range')}</div>`;
+  const PL_DESC='Income and expenses over a date range, from posted journals. Year-end closing entries never count here.';
+  // The Income statement tab's card (the page head and tabs are renderStatements').
+  function plCard(){
+    const d=plData();if(!d)return`<div class="card">${emptyHTML('triangle-alert','Pick a valid date range')}</div>`;
     const{f,p,c,cr}=d,pk=periodPickers('pl',cr),o={cur:{from:f.from,to:f.to},prev:{from:cr[0],to:cr[1]},curFirst:true};
     const part=(k,label,rows,tot,ctot,dir)=>{const G=groupRows({rows,sec:k,tds:(v,t)=>pairTDs(v[0],v[1],t,{...o,dir})});
       return secRow(k,label,4)+(G.html||`<tr data-sec="${k}"><td colspan="4" class="muted">Nothing in this range</td></tr>`)
@@ -821,8 +822,7 @@
     const net=p.net,loss=net<0,s=loss?-1:1,all=[...d.inc,...d.exp].map(r=>r.code);
     const head=`<thead><tr><th scope="col">Account</th>${hdrPick({kind:pk.period.kind,label:pk.period.label,short:'Period',sub:'period'})}${hdrPick({kind:pk.cmp.kind,label:pk.cmp.label,sub:pk.cmp.sub,cls:'hide-sm'})}<th scope="col" class="num hide-sm">Change</th></tr></thead>`;
     const foot=`<tfoot><tr class="bk-grand" id="bkPLNet" data-raw="${net}" data-loss="${loss?1:0}"><td class="${loss?'bk-bad':''}">${loss?'Net loss':'Net profit'}</td>${pairTDs(s*net,s*c.net,{codes:all,label:loss?'Net loss':'Net profit'},{...o,dir:loss?'down':'up',cls:loss?'bk-bad':''})}</tr></tfoot>`;
-    return`${pageHead('Income statement','Income and expenses over a date range, from posted journals. Year-end closing entries never count here.',`${xlBtn('pl')}${hideBtn()}`)}
-      ${stmtCard('bkPL','chart-column',escH(rangeLabel(f.from,f.to)),`Compared with ${escH(rangeLabel(cr[0],cr[1]))} (${escH(pk.cmp.sub)}) · income and expenses shown positive`,pk.chips,
+    return`${stmtCard('bkPL','chart-column',escH(rangeLabel(f.from,f.to)),`Compared with ${escH(rangeLabel(cr[0],cr[1]))} (${escH(pk.cmp.sub)}) · income and expenses shown positive`,pk.chips,
         `<table class="data bk-stmt" id="bkPL">${head}<tbody>${part('inc','Income',d.inc,p.totalIncome,c.totalIncome,'up')}${part('exp','Expenses',d.exp,p.totalExpense,c.totalExpense,'down')}</tbody>${foot}</table>`)}`;
   }
   function xlPL(){
@@ -852,9 +852,10 @@
     out.push({calc:'cy',name:cb<0?'Current-year loss':'Current-year earnings',loss:cb<0,v:[ca,cb],dates:{prev:{from:fyOf(S),to:S},cur:{from:fyOf(E),to:E}}});
     return out;
   }
-  function renderBS(){
-    const g=gateHTML('Balance sheet');if(g)return g;
-    const d=bsData();if(!d)return`${pageHead('Balance sheet','')}<div class="card">${emptyHTML('triangle-alert','Pick a valid date')}</div>`;
+  const BS_DESC='What you own, owe and are worth on two dates, from posted journals.';
+  // The Balance sheet tab's card (the page head and tabs are renderStatements').
+  function bsCard(){
+    const d=bsData();if(!d)return`<div class="card">${emptyHTML('triangle-alert','Pick a valid date')}</div>`;
     const{S,E,a,b}=d,o={prev:{from:fyOf(S),to:S},cur:{from:S<E?addDays(S,1):fyOf(E),to:E}};
     const tds=dir=>(v,t)=>pairTDs(v[1],v[0],t,{...o,dir});
     const tot=(k,label,v,codes,grand,dir)=>`<tr class="${grand?'bk-grand':'bk-tot'}" data-tot="${k}"><td>${escH(label)}</td>${pairTDs(v[1],v[0],{codes,label},{...o,dir})}</tr>`;
@@ -869,8 +870,7 @@
       ${secRow('E','Equity',4)}${GQ.html}${earn}${tot('E','Total equity',[a.totalEquity,b.totalEquity],GQ.codes,false,'up')}
       ${tot('LE','Total liabilities and equity',[a.totalLE,b.totalLE],[...GL.codes,...GQ.codes],true)}</tbody>`;
     const foot=`<tfoot><tr class="bk-grand" id="bkBSCheck" data-ok="${ok?1:0}"><td>Check: assets − liabilities − equity</td>${checkCell(dS,'hide-sm')}${checkCell(dE)}<td class="hide-sm"></td></tr></tfoot>`;
-    return`${pageHead('Balance sheet','What you own, owe and are worth on two dates, from posted journals.',`${xlBtn('bs')}${hideBtn()}`)}
-      ${stmtCard('bkBS','scale',`${escH(dLong(S))} → ${escH(dLong(E))}`,'Liabilities and equity shown positive',`${pickChip('bs-start',`Start: ${dayLabel(S)}`)}${pickChip('bs-end',`End: ${dayLabel(E)}`)}`,
+    return`${stmtCard('bkBS','scale',`${escH(dLong(S))} → ${escH(dLong(E))}`,'Liabilities and equity shown positive',`${pickChip('bs-start',`Start: ${dayLabel(S)}`)}${pickChip('bs-end',`End: ${dayLabel(E)}`)}`,
         `<table class="data bk-stmt" id="bkBS">${head}${body}${foot}</table>`)}`;
   }
   function xlBS(){
@@ -884,6 +884,18 @@
     return xlReport({file:`balance-sheet-${S}_${E}.xlsx`,sheet:'Balance sheet',numCols:[3,4,5],pctCols:[6],
       title:`Balance sheet · ${dLong(S)} → ${dLong(E)}`,sub:'Amounts in Rp · liabilities and equity shown positive · change = end − start',
       head:['Code','Account',`Start ${dLong(S)}`,`End ${dLong(E)}`,'Change','Change %'],widths:[12,46,20,20,18,11],rows});
+  }
+
+  /* ══ Financial statements: one page, two tabs (UX §11.10f) ══
+     Balance sheet · Income statement, each with its own dates, Excel and table ids (bkBS / bkPL).
+     The tab is the core's STMT_VIEW: setTab('bs') opens the Balance sheet tab, setTab('pl') (the old
+     page key, now an alias) the Income statement tab. */
+  const stmtView=()=>typeof STMT_VIEW!=='undefined'&&STMT_VIEW==='pl'?'pl':'bs';
+  function renderStatements(){
+    const g=gateHTML('Financial statements');if(g)return g;
+    const v=stmtView(),tabs=[['bs','Balance sheet'],['pl','Income statement']];
+    const seg=`<div class="seg" id="fsViewSeg" role="group" aria-label="Statement" style="margin-bottom:20px">${tabs.map(([k,l])=>`<button type="button" data-bk="fsview" data-v="${k}" aria-pressed="${v===k}">${l}</button>`).join('')}</div>`;
+    return`${pageHead('Financial statements',v==='pl'?PL_DESC:BS_DESC,`${xlBtn(v)}${hideBtn()}`)}${seg}${v==='pl'?plCard():bsCard()}`;
   }
 
   /* ── The statements' column-header pickers ── */
@@ -1419,6 +1431,7 @@
       case'punlock':openReasonSheet(el.dataset.m,'unlock');return;
       case'plock':try{ledgerLockPeriod(el.dataset.m);toast(`${mLab(el.dataset.m)} locked`);}catch(e){toast(errText(e));}renderAll();return;
       case'aview':openAuditView(el.dataset.i);return;
+      case'fsview':if(stmtView()!==el.dataset.v)setTab(el.dataset.v);return;
       case'xl':{const fn={bs:xlBS,pl:xlPL,tb:xlTB,journals:xlJournals,ledger:xlLedger,coa:xlCOA}[el.dataset.r];if(fn&&bookReady()){el.disabled=true;Promise.resolve(fn()).finally(()=>{el.disabled=false;});}return;}
     }
   }
@@ -1477,8 +1490,7 @@
   registerPage({key:'coa',label:'Chart of accounts',icon:'list-tree',group:'books',order:10,needs:'books',render:renderCOA,afterRender:coaAfter});
   registerPage({key:'journals',label:'Journals',icon:'book-open',group:'books',order:20,needs:'books',render:renderJournals});
   registerPage({key:'ledger',label:'General ledger',short:'Ledger',icon:'file-text',group:'books',order:30,needs:'books',render:renderLedger});
-  registerPage({key:'bs',label:'Balance sheet',icon:'scale',group:'books',order:40,needs:'books',render:renderBS});
-  registerPage({key:'pl',label:'Income statement',icon:'chart-column',group:'books',order:50,needs:'books',render:renderPL});
+  registerPage({key:'bs',label:'Financial statements',short:'Statements',icon:'scale',group:'books',order:40,needs:'books',render:renderStatements});
   registerPage({key:'tb',label:'Trial balance',icon:'square-check',group:'books',order:60,needs:'books',render:renderTB});
   registerPage({key:'periods',label:'Periods',icon:'calendar-check',group:'books',order:70,needs:'books',render:renderPeriods});
   registerPage({key:'audit',label:'Audit trail',icon:'history',group:'books',order:80,needs:'books',render:renderAudit});

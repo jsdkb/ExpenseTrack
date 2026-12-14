@@ -6,11 +6,13 @@
      unticked: isReported(code)) on two dates, with the not-reported assets and liabilities in the
      footer and the check row "all assets − all liabilities − equity";
    - the wealth calculation: Saldo awal (reported assets at the start) + Pendapatan (income of the
-     period) − Biaya Hidup (the owner's figure for the end date's year) = expected reported assets;
-     actual − expected = the difference;
+     period) + Hibah (the change in the Hibah equity accounts, 2026-12-14, EO Ledger's rule) − Biaya
+     Hidup (the owner's figure for the end date's year) = expected reported assets; actual − expected
+     = the difference. A Hibah account is an equity account whose own name, or a parent group's
+     name, starts with "Hibah";
    - "What makes up the difference", which always adds up to the difference while the book balances:
-       gap = A_R(end) − (A_R(start) + income − BH)
-           = −expenses + BH + (Δequity − net) + ΔL_R + ΔL_N − ΔA_N
+       gap = A_R(end) − (A_R(start) + income + H − BH)
+           = −expenses + BH + (Δequity − net − H) + ΔL_R + ΔL_N − ΔA_N
      (because A_R + A_N = L_R + L_N + equity at both dates, and net = income − expenses).
 
    Every figure comes from ledgerLib.bs / ledgerLib.pl (posted journals only; the income statement
@@ -104,6 +106,15 @@
     return[...m.values()].sort((p,q)=>cmpCode(p.code,q.code)).map(r=>({...r,badge:badgeOf(r)}));
   }
   const sumOf=(rows,i)=>rows.reduce((t,r)=>t+(r.values[i]||0),0);
+  /* ── Hibah: an equity account whose own name, or a parent group's name, starts with "Hibah" ── */
+  const HIBAH=/^\s*hibah\b/i;
+  function isHibah(row){
+    if(HIBAH.test(row.name||''))return true;
+    let acc=null;try{acc=LEDGER().accounts;}catch(_){return false;}
+    let p=acc&&acc[String(row.code)]?acc[String(row.code)].parent:null,n=0;
+    while(p&&n++<50){const a=acc[String(p)];if(!a)return false;if(HIBAH.test(a.name||''))return true;p=a.parent;}
+    return false;
+  }
   const codesOf=rows=>rows.map(r=>String(r.code));
   const fyOf=iso=>iso.slice(0,4)+'-01-01';
   function calsData(){
@@ -118,18 +129,19 @@
     T.LE=[T.LR[0]+T.EQ[0],T.LR[1]+T.EQ[1]];
     const year=E.slice(0,4),rec=bhRec(year),bh=rec?Math.round(rec.amount):0;
     const income=p.totalIncome,expense=p.totalExpense,net=p.net;
-    const expected=T.AR[0]+income-bh,gap=T.AR[1]-expected;
+    const QH=Q.filter(isHibah),hibah=sumOf(QH,1)-sumOf(QH,0),hibahCodes=codesOf(QH),QO=Q.filter(r=>!hibahCodes.includes(String(r.code)));
+    const expected=T.AR[0]+income+hibah-bh,gap=T.AR[1]-expected;
     const d=k=>T[k][1]-T[k][0];
     const parts=[
       {k:'expense',label:'Expenses in the book',sub:'All expenses in the period',v:-expense,codes:p.expense.map(r=>r.code)},
       {k:'bh',label:'Biaya Hidup added back',sub:`Your figure for ${year}`,v:bh,codes:[]},
-      {k:'equity',label:'Other equity changes',sub:'Capital put in or taken out',v:d('EQ')-net,codes:codesOf(Q)},
+      {k:'equity',label:'Other equity changes',sub:'Capital put in or taken out, Hibah left out',v:d('EQ')-net-hibah,codes:codesOf(QO)},
       {k:'lr',label:'Reported liabilities change',sub:'',v:d('LR'),codes:codesOf(LR)},
       {k:'ln',label:'Not-reported liabilities change',sub:'',v:d('LN'),codes:codesOf(LN)},
       {k:'an',label:'Not-reported assets change',sub:'Taken out of reported assets (−)',v:-d('AN'),codes:codesOf(AN)},
     ];
     const total=parts.reduce((t,x)=>t+x.v,0);
-    return{S,E,a,b,p,A,L,Q,AR,AN,LR,LN,T,year,rec,bh,income,expense,net,expected,gap,parts,total,ok:Math.abs(total-gap)<1,
+    return{S,E,a,b,p,A,L,Q,AR,AN,LR,LN,T,year,rec,bh,hibah,hibahCodes,income,expense,net,expected,gap,parts,total,ok:Math.abs(total-gap)<1,
       check:[a.totalAssets-a.totalLE,b.totalAssets-b.totalLE],per:S<E?{from:D.addDays(S,1),to:E}:{from:'',to:E}};
   }
   // The two earnings lines at both dates (as the Balance sheet shows them); a negative end figure is a loss, shown positive.
@@ -184,6 +196,7 @@
       <div class="table-wrap"><table class="data cl-calc" id="clCalc"><tbody>
         ${step('open','Saldo awal',`Reported assets, ${D.dLong(S)}`,T.AR[0],codesOf(d.AR),'',S)}
         ${step('inc','+ Pendapatan',`All income, ${pl}`,d.income,d.p.income.map(r=>r.code),per.from,per.to)}
+        ${step('hibah','+ Hibah',d.hibahCodes.length?`Change in the Hibah accounts, ${pl}`:'No Hibah account has a balance on these dates',d.hibah,d.hibahCodes,per.from,per.to)}
         ${bhRow}
         <tr class="bk-tot" data-c="exp"><td>= Expected reported assets</td><td class="num" data-raw="${Math.round(d.expected)}">${money(d.expected)}</td></tr>
         ${step('act','Actual reported assets',`Reported assets, ${D.dLong(E)}`,T.AR[1],codesOf(d.AR),per.from,E)}
@@ -221,6 +234,7 @@
       {v:[]},
       {v:['CALCULATION'],s:'sec'},
       one(`Saldo awal (reported assets, ${D.dLong(S)})`,T.AR[0]),one(`+ Pendapatan (all income, ${pl})`,d.income),
+      one(`+ Hibah (change in the Hibah accounts, ${pl})`,d.hibah),
       one(`− Biaya Hidup ${d.year} (your figure${d.rec?'':', not entered'})`,d.bh),one('= Expected reported assets',d.expected,'tot'),
       one(`Actual reported assets (${D.dLong(E)})`,T.AR[1]),one('Difference (actual − expected)',d.gap,'grand'),
       {v:[]},
@@ -262,7 +276,7 @@
   document.addEventListener('toggle',e=>{if(e.target&&e.target.id==='clGap')F.gapOpen=e.target.open;},true);
 
   // For tests and other modules: the figures and the Biaya Hidup helpers (no personal data).
-  window.ETCals=Object.freeze({data:calsData,parseRupiah,bhSave,bhRec,dates:calsDates});
+  window.ETCals=Object.freeze({data:calsData,parseRupiah,bhSave,bhRec,dates:calsDates,isHibah});
 
   registerPage({key:'cals',label:'Reported CALS',icon:'scale',group:'books',order:45,needs:'books',render:renderCals});
 })();

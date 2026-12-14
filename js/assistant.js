@@ -155,7 +155,8 @@
   const accName=code=>{const x=L(),a=x&&x.accounts[code];if(a)return a.name;const w=typeof wAcc==='function'&&W()?wAcc(code):null;return w?w.name:code;};
   const modelLabel=id=>{const p=String(id||'').replace(/^claude-/,'').split('-');if(!p.length||!p[0])return'Claude';return'Claude '+p[0].charAt(0).toUpperCase()+p[0].slice(1)+(p.length>1?' '+p.slice(1).join('.'):'');};
   const pageLabel=k=>(typeof TAB_TITLES!=='undefined'&&TAB_TITLES[k])||((typeof pageByKey==='function'&&pageByKey(k))||{}).label||k;
-  const pageKeys=()=>[...new Set([...BUILTIN_TABS,...PAGES.map(p=>p.key)])];
+  // `pl` is the Income statement tab of the Financial statements page (key `bs`), kept as its own key.
+  const pageKeys=()=>{const k=[...new Set([...BUILTIN_TABS,...PAGES.map(p=>p.key)])];if(k.includes('bs'))k.push('pl');return k;};
   // Caps a result: rows ≤ 200 (truncated:true), the JSON ≤ 40 000 characters.
   function capped(o){
     for(const k of Object.keys(o))if(Array.isArray(o[k])&&o[k].length>(o.__cap||ROWS_CAP)){o[k]=o[k].slice(0,o.__cap||ROWS_CAP);o.truncated=true;}
@@ -227,7 +228,7 @@
   const LINE=obj({account:{type:'string',description:'posting account id'},debit:{type:'integer',description:'whole rupiah, 0 for a credit line'},credit:{type:'integer',description:'whole rupiah, 0 for a debit line'},
     memo:{type:'string'},fx:{anyOf:[{type:'null'},obj({ccy:{type:'string'},amount:{type:'number'},rate:{type:'number'}},['ccy','amount','rate'])]}},['account','debit','credit','memo','fx']);
   const ACTIONS=[
-    {name:'navigate',description:'Opens a page for the owner at once (no data changes): any page key (overview = Spending on its Transactions view, spending = the same Spending page on its Insights view, cards, networth, cash, accounts, income, close = Month-end, settings, more, home, checks = statement lines to sort and alerts to check, coa, journals, ledger, bs, pl, tb, periods, audit, budgets, goals, invest, spt), optionally with filters.',
+    {name:'navigate',description:'Opens a page for the owner at once (no data changes): any page key (overview = Spending on its Transactions view, spending = the same Spending page on its Insights view, cards, networth, cash, accounts, income, close = Month-end, settings, more, home, checks = statement lines to sort and alerts to check, coa, journals, ledger, bs = Financial statements on its Balance sheet tab, pl = the same page on its Income statement tab, tb, periods, audit, budgets, goals, invest, spt), optionally with filters.',
       input_schema:obj({page:S.str,month:{type:'string',description:'YYYY-MM'},from:S.str,to:S.str,category:S.str,merchant:S.str,bank:S.str,card:S.str,cards_view:{type:'string',enum:['current','history','fx']},account:S.str,journal:{type:'string',description:'journal id or number'}},['page'])},
     {name:'set_category',description:'Proposes a category for listed transactions (1–200 ids). Per transaction only; never a merchant rule.',
       input_schema:obj({transaction_ids:{type:'array',items:S.str},category:{type:'string',description:'a known category, or a new name of at most 40 characters'}},['transaction_ids','category'])},
@@ -1039,6 +1040,9 @@
     }else if(k==='cards'){
       if(i.cards_view)CARDS_SUB=i.cards_view;if(i.card){const c=cardOf(i.card);if(!c)bad(`card ${i.card} is not one of ${CC_CARDS.map(x=>x.key).join(', ')}`);CCP_CARD=c.key;parts.push(c.label);}
       parts.push({current:'Current cycle',history:'History',fx:'Foreign currency'}[CARDS_SUB]||CARDS_SUB);go();
+    }else if(k==='bs'||k==='pl'){
+      parts.splice(0,1,'Financial statements',k==='pl'?'Income statement':'Balance sheet');
+      if(typeof closeAllSheets==='function')closeAllSheets();setTab(k);
     }else if(k==='journals'&&i.journal){
       const j=(ledgerView('journals')||[]).find(x=>x.id===i.journal||x.number===i.journal||x.key===i.journal);if(!j)bad(`journal ${i.journal} not found`);
       closeAllSheets();openVoucher(j.id);parts.push(j.number||j.description||'draft');
