@@ -250,6 +250,12 @@ Raw amounts are debit − credit; the statements flip the sign by kind. Lines so
 | `checklist(x, M, reason)`, `periods(x, year)`, `periodState(x, M)`, `firstMonth(x)` | as §3 |
 | `validate(x, v, opts)`, `warnings(v)` | as §2 |
 
+The Books pages show these as one table each in the EO Ledger layout (UX-GUIDELINE §11.10e, 2026-12-10):
+dates picked from the column headers, every figure opening its ledger; the shared pieces are
+`window.ETBooks` (docs/v2-interfaces.md §7).
+
+Reported CALS (`js/cals.js`, 2026-12-10) reads only `bs(null, start)`, `bs(null, end)` and `pl(null, start + 1 day, end)`: expected reported assets = reported assets at the start + income − the owner's Biaya Hidup (`STATE.calsBH`); the difference to the actual reported assets is explained by −expenses + Biaya Hidup + (Δ total equity − net) + Δ reported liabilities + Δ not-reported liabilities − Δ not-reported assets, which holds whenever the book balances. Contract: docs/v2-interfaces.md §7.
+
 A code on a line that is not in the chart (only possible in migrated data) shows with `unknown: true`
 (name = code; on the balance sheet among the assets). On real data there are none.
 

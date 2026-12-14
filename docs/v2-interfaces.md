@@ -92,8 +92,9 @@ imported by an older app version gains the new fields only when the next (newer)
 | `STATE.cardMap` | C | `{[emailBank]: statementAccountId \| ''}` — which statement account a bank's email alerts are checked against. Needed when a bank has several cards (or to link a bank whose name doesn't match); `''` = not linked. Unset = automatic by name |
 | `STATE.budgets` | D | `{[category]: {monthly: number, since: 'YYYY-MM', at}}` |
 | `STATE.goals` | D | `[{id, name, kind: 'networth'\|'liquid'\|'saving'\|'account', target, by: 'YYYY-MM', accounts?: [code], since: 'YYYY-MM', at}]`. `since` = the month the goal was created; set once and kept on every edit (`at` changes on every edit, so it can't date the goal). A `saving` goal counts net-worth change from the end of the month before `since`. Older goals without `since` fall back to `at`'s month |
+| `STATE.calsBH` | Reported CALS (`js/cals.js`) | `{[year 'YYYY']: {amount: whole rupiah, at}}`: the owner's Biaya Hidup (living costs) per calendar year, typed on the Reported CALS page. Clearing a year writes the tombstone `{deleted: true, at}`. Private: only in the state (Drive appData), never in code |
 
-Defaults (`defaultState()`): `booksMeta: null, stmtFix: {}, cardMap: {}, budgets: {}, goals: []`.
+Defaults (`defaultState()`): `booksMeta: null, stmtFix: {}, cardMap: {}, budgets: {}, goals: [], calsBH: {}`.
 Create `stmtFix.match` / `.added` / `.review` on first write.
 
 Merge rule for new keys (`mergeStates`, when two devices saved at once):
@@ -102,6 +103,7 @@ Merge rule for new keys (`mergeStates`, when two devices saved at once):
 - `stmtFix`: applied per sub-map (`match`, `added`, `review`, and any other sub-map), per key.
 - `cardMap`: per bank. Values are plain ids without `at`, so this device's choice wins per bank
   (same as `monthEndCfg.stmtMap`).
+- `calsBH`: per year (`newerByKey`, like `budgets`).
 - `budgets`: per category. `goals`: per `id`, this device's order first, then goals only the
   other device has.
 - Removing something: write a dated tombstone instead of deleting the key — `{deleted: true, at}`
@@ -137,7 +139,7 @@ Pages:
   `order` below 10 comes first: Home is `order: 5`; Checks (js/checks.js) is `order: 40`. The
   resulting menu is Home · Spending · Credit cards · Checks · Wealth (Net worth, Cash movements, Income, Investment returns 35,
   Accounts, Month-end, SPT pack 60) · Books (Chart of accounts, Journals, General ledger, Balance
-  sheet, Income statement, Trial balance) · Plan (Budgets, Goals); Settings sits in the sidebar
+  sheet, Reported CALS, Income statement, Trial balance) · Plan (Budgets, Goals); Settings sits in the sidebar
   footer.
 - Landing page: `defaultTab()` = `home` when js/home.js registered it, else `overview`. The app
   starts on it and every sign-in (`onSignedIn`) returns to it.
@@ -160,7 +162,7 @@ Pages:
   therefore draw each chart once ("Canvas is already in use" can't happen).
 
 Keys: `home` (B), `coa`, `journals`, `ledger`, `bs`, `pl`, `tb` (A), `budgets`, `goals`,
-`invest`, `spt` (D), `checks` (round 2, js/checks.js, loaded right after js/statements.js). C adds
+`invest`, `spt` (D), `cals` (js/cals.js, §7), `checks` (round 2, js/checks.js, loaded right after js/statements.js). C adds
 no page itself: it extends built-in pages through hooks and computes what the Checks page draws.
 
 **Checks (round 2, UX §11.14).** The page is `js/checks.js`; the logic is in `js/statements.js`:
@@ -416,3 +418,52 @@ days plus late/overdue/manual, sorted by date then kind (missing, manual, due, s
 `window` ("5–8 Nov") and `until`; it stays until the statement turns late. A `missing` item is dated
 the window end. Home › Data freshness reads `calendarRows()` and shows `Next <nextText>` on every statement
 account, with a badge for `late`, `manual` and `when-used` (a when-used account is never `Stale`).
+
+## 7. Statement pieces (`window.ETBooks`, `js/books.js`, 2026-12-10)
+
+The Balance sheet, Income statement, Trial balance and General ledger follow the owner's EO Ledger
+layout (UX-GUIDELINE §11.10e): one table each, dates picked from the column headers, every figure
+opens its ledger. Other modules (the Reported CALS page, `js/cals.js`) build the same kind of page
+from these pieces instead of copying them. Everything returns HTML strings; clicks are handled by
+books.js's own `data-bk` dispatcher, so a page using them needs no listeners of its own. Load order:
+after `books.js`.
+
+| Piece | What it does |
+|---|---|
+| `registerPicker(kind, def)` | Registers a column-header date picker. `def = {type: 'asof' \| 'range', title, get() → 'YYYY-MM-DD' \| [from, to], set(value, presetKey \| null), presets?, active?() → presetKey, after?()}`. `presets` is `[[key, label, () → value]]` (or a function returning it); default: Today / End of last month / End of last year (as-of) or Today / This month / Last month / This year (range). `after` defaults to `renderAll()`. Throws without `get` and `set`. |
+| `hdrPick({kind, label, sub?, short?, cls?, id?, th?})` | The header cell: a `button.bk-hdrbtn[data-bk=pick][data-pk=kind]` (label ▾, `aria-haspopup="dialog"`, `aria-expanded`) with the sub-label under it. `short` is the label on phones. `th: false` returns the button only. Opens a popover (`#bkPick`) on web, a sheet on phones: quick picks, date field(s), Show; an inverted range is refused. |
+| `pickChip(kind, text)` | A chip that opens the same picker (the phone row above the table). |
+| `openPicker(kind, btn?)`, `closePicker()` | Open or close a picker directly. |
+| `groupRows({rows, tds, sec?, fold?, keepRoot?})` | Account rows grouped under their chart headers. `rows = [{code, values: [...], name?, badge?, sub?, muted?}]`; `tds(values, target, item)` returns the amount cells, `target = {codes, label, kind: 'group' \| 'account', code}`. Groups carry the sum of the rows under them and a fold chevron (the chart's own fold set); accounts are indented by level; a single header over every row is left out (the section row already names it); codes not in the chart come last. Returns `{html, totals, codes, items}`. `groupTree` is the same tree without HTML; `xlTree(rows, vals)` gives its Excel rows. |
+| `pairTDs(cur, prev, target, {cur: {from, to}, prev: {from, to}, dir?, curFirst?, cls?})` | Two figures and the change (amount and %), cells `data-k="cur" \| "prev" \| "chg"`. On phones only `cur` shows, with the other figure and the change in a sub-line. |
+| `figureHTML(value, codes, from, to, label)` / `figureCell(...)` | A clickable figure. One account code opens `openLedger(code, from, to)`; several open `openLedgerGroup(codes, from, to, label)`. A zero figure is not a link. |
+| `checkHTML(diff)` / `checkCell(diff, cls?)` | `0 ✓` in `--good`, or the amount off in `--bad` (`data-ok` 1/0). |
+| `openLedger(code, from?, to?)`, `openLedgerGroup(codes, from?, to?, label)` | The General ledger for one account, or filtered to a set of accounts with a removable "Group: label" chip. Also on `window`. A header code opens as the group of accounts under it. |
+| `secRow(key, label, ncol)`, `money`, `plain`, `chgHTML`, `xlReport`, `xlCmp`, `gateHTML`, `bookReady`, `accOf`, `nameOf`, `leavesOf`, `STMT_HELP` | The section row, formatting, the Excel writer and the book gate the statements use. |
+| `dates` | `todayISO, addDays, mStart, mEnd, shiftKeepEnd, rangeFor, asOfFor, rangeLabel, dLong, dShort, dayLabel, validD`. |
+| `presets` | `{range, asOf}`: the default quick-pick lists `[[key, label]]`. |
+
+New CSS for these lives in books.js's CSS block and is scoped `bk-`.
+
+**Reported CALS page** (`js/cals.js`, key `cals`, Books group, order 45 = right after the Balance sheet, icon
+`scale`, `needs: 'books'`, loaded right after `js/books.js`; UX-GUIDELINE §11.10e). Built only from the
+pieces above and `ledgerLib.bs` / `ledgerLib.pl`; its own CSS is scoped `cl-`; its own buttons use
+`data-cl` (Biaya Hidup Save, Download Excel), everything else goes through books.js's `data-bk` handler.
+- Dates: pickers `cals-start` and `cals-end` (as-of, any day). Start defaults to 31 Dec of last year,
+  end to today (both follow the calendar until picked). Start is the balance at the end of that day;
+  the period is start + 1 day → end. An end before the start is read the right way round.
+- Reported = `isReported(code)` (index.html: `STATE.declared[code] !== false`), for assets and
+  liabilities. Not-reported ones leave the sections for the footer. A code not in the chart counts as
+  reported, on its balance-sheet side (bsOf puts it among the assets), badged "Not in your chart".
+- Formula, with A_R / A_N reported / not-reported assets, L_R / L_N liabilities, Eq = `bs().totalEquity`
+  (equity accounts + both earnings lines, so year-end closings net out), income / expense / net from
+  `pl(start + 1, end)` (year-end journals left out), BH = `STATE.calsBH[end year].amount` (0 if none):
+  - expected = A_R(start) + income − BH; difference = A_R(end) − expected.
+  - breakdown: −expense · +BH · (ΔEq − net) "other equity changes" · ΔL_R · ΔL_N · −ΔA_N. While the
+    book balances (A = L + Eq at both dates) it adds up to the difference exactly; the total row says
+    "= difference ✓" when |sum − difference| < 1.
+- Ledger links: start figures open the ledger up to the start date; end figures and period lines
+  from start + 1 to end; the earnings lines as on the Balance sheet.
+- `window.ETCals` = `{data(), parseRupiah(text), bhSave(year, text), bhRec(year), dates()}` (for tests;
+  `parseRupiah`: "85.000.000", "Rp 85.000.000", "-1.000" → whole rupiah, "" → null = clear, else NaN).
+- Excel: `reported-cals-<start>_<end>.xlsx`, the table, then the calculation and the breakdown.

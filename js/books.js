@@ -1,7 +1,10 @@
 /* ExpenseTrack v4 — Books module: the owner's ERP books screens, read from the app's own book.
    Pages (group 'books'): coa, journals, ledger, bs, pl, tb, periods, audit. Cross-page helpers:
    window.openLedger(code, fromDate?, toDate?), window.openJournals({from?, to?, kind?, status?, jkind?}),
-   window.openVoucher(idOrKey).
+   window.openVoucher(idOrKey), and window.ETBooks (the statement pieces other modules reuse: the
+   column-header date picker, grouped account rows, figure and check cells; docs/v2-interfaces.md).
+   Since 2026-12-10 the statements and the general ledger follow the owner's EO Ledger layout
+   (UX-GUIDELINE.md §11.10e): one table each, dates picked from the column headers.
 
    Every figure comes from the engine in js/ledger.js (contract docs/v4-books.md): ledgerLib.tb / gl /
    pl / bs over posted journal lines by date, ledgerView('journals'), ledgerPeriods, the close
@@ -112,6 +115,44 @@
     .lg-tot{display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--text-2)}
     .lg-rc td .input{width:140px;max-width:100%}
     .lg-rc .help{display:block;margin-top:2px}
+    /* Statements in EO Ledger's layout (§11.10e): column-header date pickers, figure buttons, check cells, one-table ledger */
+    table.data th.bk-pth{vertical-align:bottom}
+    .bk-hdrbtn{display:inline-flex;align-items:center;gap:4px;font:inherit;color:var(--text-2);letter-spacing:inherit;padding:2px 6px;margin:-2px -6px;border-radius:var(--radius-xs);white-space:nowrap;font-weight:600}
+    .bk-hdrbtn:hover,.bk-hdrbtn:focus-visible,.bk-hdrbtn[aria-expanded="true"]{background:var(--accent-soft);color:var(--accent-text)}
+    .bk-caret{font-size:10px;color:var(--text-3)}
+    .bk-thsub{display:block;font-size:11px;line-height:14px;font-weight:400;color:var(--text-3);white-space:normal;margin-top:2px;letter-spacing:0}
+    .bk-fig{font:inherit;color:inherit;padding:2px 6px;margin:-2px -6px;border-radius:var(--radius-xs);font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer}
+    .bk-fig:hover,.bk-fig:focus-visible{background:var(--accent-soft);color:var(--accent-text)}
+    .bk-chk{font-variant-numeric:tabular-nums;white-space:nowrap}
+    .bk-pchips{gap:6px;flex-wrap:wrap;padding:0 var(--card-pad) 12px}
+    .bk-pchips .chip{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .menu.bk-pop{max-width:min(380px,calc(100vw - 16px));width:max-content;padding:8px 10px 12px}
+    .bk-pk-pre{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+    .bk-pk-dates{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+    .bk-pick .bk-derr{margin-top:6px}
+    table.data tr.bk-grp td{font-weight:600}
+    table.data.bk-stmt tr.bk-accrow td{font-weight:400}
+    table.data tr.bk-grand+tr.bk-grand td{border-top:1px solid var(--border)}
+    table.data tr.bk-glh th{text-transform:none;letter-spacing:0;font-size:13px;color:var(--text-1);font-weight:600}
+    table.data tr.bk-glh th,table.data tr.bk-glh td{padding-top:14px;padding-bottom:8px;vertical-align:bottom;border-top:1px solid var(--border-strong)}
+    table.data tr.bk-glh td{font-weight:600}
+    .bk-glsm{display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:13px;font-weight:600;padding:14px 0 6px;border-top:1px solid var(--border-strong)}
+    .bk-glsm .amt{font-variant-numeric:tabular-nums;white-space:nowrap}
+    .bk-glsmf{border-top:1px solid var(--border);padding-top:8px;font-weight:600;color:var(--text-2)}
+    .bk-glrun{display:block;font-size:12px;line-height:16px;color:var(--text-3);font-weight:400;text-align:right}
+    .bk-help{margin:0;padding:10px var(--card-pad) var(--card-pad);border-top:1px solid var(--border)}
+    @media (min-width:768px){table.data#bkTB td.bk-acc{width:auto;min-width:180px}table.data#bkTB td.num,table.data#bkTB th.num{padding-left:8px;padding-right:12px}}
+    @media (max-width:767px){
+      .bk-pick .bk-pk-dates .input{flex:1 1 130px;width:auto!important;min-width:0}
+      .bk-pick .bk-pk-dates .btn{flex:1 1 100%}
+      table.data.bk-stmt:not(.bk-coa) td.bk-acc{width:auto}
+      table.data.bk-stmt:not(.bk-coa) td.bk-acc .merchant-name{overflow-wrap:anywhere}
+      table.data.bk-stmt:not(.bk-coa) td.bk-nm{padding-left:calc(10px + var(--lvl,0) * 12px)}
+      table.data.bk-stmt:not(.bk-coa) .bk-sp{flex-basis:16px}
+      table.data.bk-stmt:not(.bk-coa) .icon-btn.bk-fold{width:32px;flex-basis:32px;margin-left:-8px}
+      table.data.bk-stmt .bk-cmpsub{white-space:normal}
+      table.data.bk-stmt .bk-cmpsub>span,table.data.bk-stmt .bk-cmpsub .amt{white-space:nowrap}
+    }
     @media (max-width:767px){
       .bk-bar .bk-presets{flex:1 1 100%}
       .bk-dates{flex:1 1 100%}
@@ -167,7 +208,7 @@
   const matchAsOf=a=>(ASOF_P.find(([p])=>asOfFor(p)===a)||[null])[0];
 
   /* ── Compare with: the earlier range (or as-of date) ── */
-  const CMP=[['off','Off'],['prev','Previous period'],['yoy','Same period last year'],['custom','Custom']];
+  // Compare modes (cmpRange): 'yoy' same period last year, 'prev' previous period, 'custom' its own dates (f.cf, f.ct).
   function cmpRange(f){
     const{from,to}=f;if(!from||!to)return null;
     if(f.cmp==='custom')return validD(f.cf)&&validD(f.ct)&&f.cf<=f.ct?[f.cf,f.ct]:null;
@@ -179,43 +220,34 @@
     }
     return null;
   }
-  function cmpAsOf(f){
-    if(f.cmp==='custom')return validD(f.cAsOf)?f.cAsOf:null;
-    if(f.cmp==='yoy')return shiftKeepEnd(f.asOf,-12);
-    if(f.cmp==='prev')return f.asOfP==='endLastYear'?`${+f.asOf.slice(0,4)-1}-12-31`:shiftKeepEnd(f.asOf,-1);
-    return null;
-  }
   const pctOf=(ch,prev)=>!prev?'—':`${ch<0?'−':ch>0?'+':''}${Math.abs(ch/Math.abs(prev)*100).toFixed(1)}%`;
   // dir: 'up' when a rise is clearly good, 'down' when a fall is, null when neither.
   function chgHTML(cur,prev,dir){
     const ch=cur-prev,tone=!ch||!dir?'':((ch>0)===(dir==='up')?'bk-good':'bk-bad');
     return`<span class="${tone}" data-chg="${ch}">${ch>0?'+':''}${money(ch)}</span><span class="bk-pct">${pctOf(ch,prev)}</span>`;
   }
-  // The amount cell(s) of a statement row: one column, or with Compare on, the compared figure and
-  // the change as columns (web) or a sub-line under the amount (phones).
-  function amtTDs(cur,prev,on,dir,cls){
-    cls=cls||'';
-    if(!on)return`<td class="num ${cls}" data-raw="${cur}">${money(cur)}</td>`;
-    return`<td class="num ${cls}" data-raw="${cur}">${money(cur)}<div class="merchant-sub only-sm flex bk-cmpsub">vs ${money(prev)} · ${chgHTML(cur,prev,dir)}</div></td>
-      <td class="num bk-cmp hide-sm" data-cmp="${prev}">${money(prev)}</td><td class="num hide-sm">${chgHTML(cur,prev,dir)}</td>`;
-  }
-  const amtTHs=(on,label,cmpLabel)=>`<th scope="col" class="num">${escH(label)}</th>${on?`<th scope="col" class="num bk-cmp hide-sm">${escH(cmpLabel)}</th><th scope="col" class="num hide-sm">Change</th>`:''}`;
+  const CMP_SUB={yoy:'same period last year',prev:'previous period',custom:'comparison'};
+  // The comparison range of a statement page: its own pick, or the same period last year.
+  const cmpOf=f=>cmpRange(f)||cmpRange({...f,cmp:'yoy'});
 
   /* ── Page filters (remembered per page for the session) and UI state ── */
+  // Balance sheet, Income statement and Trial balance pick their dates from the column headers
+  // (§11.10e): bs.start '' = the end of the month before the end date, bs.end '' = today.
   const DEF={
     coa:()=>({q:'',hid:false,kind:'',show:'all',asOf:todayISO(),asOfP:'today'}),
     journals:()=>({q:'',status:'',jkind:'',acc:'',from:'',to:'',preset:null}),
-    ledger:()=>{const[f,t]=rangeFor('thisYear');return{acc:'',from:f,to:t,preset:'thisYear'};},
-    tb:()=>{const[f,t]=rangeFor('thisYear');return{from:f,to:t,preset:'thisYear',cmp:'off',cf:'',ct:''};},
-    pl:()=>{const[f,t]=rangeFor('thisYear');return{from:f,to:t,preset:'thisYear',cmp:'off',cf:'',ct:''};},
-    bs:()=>({asOf:todayISO(),asOfP:'today',cmp:'off',cAsOf:''}),
+    ledger:()=>{const[f,t]=rangeFor('thisYear');return{acc:'',grp:null,q:'',from:f,to:t,preset:'thisYear'};},
+    tb:()=>{const[f,t]=rangeFor('thisYear');return{from:f,to:t,preset:'thisYear',cmp:'yoy',cf:'',ct:''};},
+    pl:()=>{const[f,t]=rangeFor('thisYear');return{from:f,to:t,preset:'thisYear',cmp:'yoy',cf:'',ct:''};},
+    bs:()=>({start:'',end:''}),
     audit:()=>({q:'',entity:'',from:'',to:'',preset:null}),
   };
   const F={};
   const st=p=>F[p]||(F[p]=DEF[p]());
-  const U={journals:{page:0,sort:null,sel:null},audit:{page:0},ledger:{more:new Set()},coa:{confirm:null,err:'',sel:null,fold:null,scroll:null},periods:{year:null},pend:{}};
+  const GL_PAGE=300;
+  const U={journals:{page:0,sort:null,sel:null},audit:{page:0},ledger:{shown:GL_PAGE},coa:{confirm:null,err:'',sel:null,fold:null,scroll:null},periods:{year:null},pend:{}};
   const PAGE_SIZE=50;
-  function resetPage(p){if(U[p]&&'page'in U[p])U[p].page=0;}
+  function resetPage(p){if(U[p]&&'page'in U[p])U[p].page=0;if(p==='ledger')U.ledger.shown=GL_PAGE;}
 
   /* ── The book: gate, account index ── */
   function bookReady(){return typeof ledgerSeeded==='function'&&ledgerSeeded()&&!!(BOOKS()&&BOOKS().fromLedger);}
@@ -292,16 +324,10 @@
       <button class="btn btn-secondary btn-sm" data-bk="dshow" data-p="${p}" data-kind="range"${bad?' disabled':''}>Show</button></span>
       <div class="help err bk-derr" id="bkDerr-${p}" role="alert"${bad?'':' hidden'}>${ic('triangle-alert','s16')}<span>The start date is after the end date</span></div>`;
   }
-  function cmpControls(p,kind){
-    const f=st(p);
-    const sel=`<select class="input" data-bk="cmp" data-p="${p}" aria-label="Compare with">${CMP.map(([v,l])=>`<option value="${v}"${f.cmp===v?' selected':''}>${v==='off'?'Compare: Off':escH(l)}</option>`).join('')}</select>`;
-    if(f.cmp!=='custom')return sel;
-    if(kind==='asof')return sel+`<input class="input bk-date" type="date" data-bk="casof" data-p="${p}" aria-label="Compare with as of" value="${attr(f.cAsOf)}">`;
-    return sel+`<span class="bk-dates"><input class="input bk-date" type="date" data-bk="cfrom" data-p="${p}" aria-label="Compare from" value="${attr(f.cf)}"><span class="muted">to</span><input class="input bk-date" type="date" data-bk="cto" data-p="${p}" aria-label="Compare to" value="${attr(f.ct)}"></span>`;
-  }
   // Each filter that differs from the page's default shows as a removable chip.
   function chipList(p){
     const f=st(p),d=DEF[p](),out=[];
+    if('grp'in f&&f.grp)out.push(['grp',`Group: ${f.grp.label}`]);
     if(f.q)out.push(['q',`Search: ${f.q}`]);
     if('status'in f&&f.status)out.push(['status',`Status: ${JSTAT[f.status]?JSTAT[f.status][0]:f.status}`]);
     if('jkind'in f&&f.jkind)out.push(['jkind',`Kind: ${JKIND[f.jkind]?JKIND[f.jkind][0]:f.jkind}`]);
@@ -309,10 +335,9 @@
     if('acc'in f&&f.acc)out.push(['acc',`Account: ${f.acc.startsWith('kind:')?'any '+f.acc.slice(5)+' account':f.acc+' '+nameOf(f.acc)}`]);
     if('from'in f&&(f.from!==d.from||f.to!==d.to))out.push(['dates',`Dates: ${rangeLabel(f.from,f.to)}`]);
     if('asOf'in f&&f.asOf!==d.asOf)out.push(['asof',`As of: ${dLong(f.asOf)}`]);
-    if('show'in f&&f.show!=='all')out.push(['show',`Show: ${f.show==='bs'?'Own & owe':'Not declared'}`]);
+    if('show'in f&&f.show!=='all')out.push(['show',`Show: ${f.show==='bs'?'Own & owe':'Not reported'}`]);
     if('hid'in f&&f.hid)out.push(['hid','Showing hidden']);
     if('kind'in f&&f.kind)out.push(['kind',`Type: ${KIND_LABEL[f.kind]}`]);
-    if('cmp'in f&&f.cmp!=='off')out.push(['cmp',`Compare: ${CMP.find(c=>c[0]===f.cmp)[1]}`]);
     return out;
   }
   function chipsHTML(p){
@@ -322,13 +347,12 @@
   }
   function unchip(p,k){
     const f=st(p),d=DEF[p]();
-    const keys={dates:['from','to','preset'],asof:['asOf','asOfP'],cmp:['cmp','cf','ct','cAsOf']}[k]||[k];
+    const keys={dates:['from','to','preset'],asof:['asOf','asOfP']}[k]||[k];
     for(const x of keys)if(x in d)f[x]=d[x];
     delete U.pend[p];resetPage(p);
   }
   function clearAll(p){F[p]=DEF[p]();delete U.pend[p];resetPage(p);}
   const xlBtn=r=>`<button class="btn btn-secondary btn-sm" data-bk="xl" data-r="${r}">${ic('download','s16')}Download Excel</button>`;
-  const statusLine=(ok,title,sub,id)=>`<div class="bk-check"${id?` id="${id}"`:''} data-ok="${ok?1:0}">${ic(ok?'square-check':'triangle-alert')}<span class="li-body"><span class="li-title" style="display:block">${title}</span>${sub?`<span class="li-sub" style="display:block">${sub}</span>`:''}</span><span class="badge ${ok?'good':'bad'}">${ok?'OK':'Check'}</span></div>`;
   function report(fn,fallback){try{return fn();}catch(e){console.warn('Books report',e);return fallback;}}
 
   /* ── Excel (ExcelJS via the core's on-demand loader xlLib) ── */
@@ -358,6 +382,160 @@
   }
   // Compare columns for an Excel row: [compared, change, change as a fraction or '—'].
   const xlCmp=(cur,prev)=>[prev,cur-prev,prev?(cur-prev)/Math.abs(prev):'—'];
+
+  /* ══ Shared statement pieces (UX-GUIDELINE §11.10e; contract docs/v2-interfaces.md "ETBooks") ══
+     The statements, the trial balance and other modules (Reported CALS) build their tables from these:
+     a column-header date picker, grouped account rows that fold, clickable figures and the check cell.
+     Exported as window.ETBooks at the end of this section. */
+
+  // ── Column-header date pickers. A picker kind is registered once with how to read and commit its
+  // dates; the header button (hdrPick) or a phone chip (pickChip) opens it through the data-bk
+  // dispatcher: a popover on web, a sheet on phones.
+  //   def = {type:'asof'|'range', title, get()→'YYYY-MM-DD'|[from,to], set(value, presetKey|null),
+  //          presets?: [[key,label,()=>value]] (or a function returning them; default: the as-of or
+  //          range quick picks), active?()→presetKey|null, after?() (default renderAll)}
+  const PICKERS=new Map();
+  const PK={kind:null,btn:null,el:null,sheet:null};
+  function registerPicker(kind,def){if(!kind||!def||typeof def.get!=='function'||typeof def.set!=='function')throw new Error('registerPicker needs a kind, get() and set()');PICKERS.set(String(kind),def);}
+  const pkTitle=d=>typeof d.title==='function'?d.title():(d.title||'Dates');
+  function pkPresets(d){
+    const p=typeof d.presets==='function'?d.presets():d.presets;if(Array.isArray(p))return p;
+    return d.type==='range'?RANGE_P.map(([k,l])=>[k,l,()=>rangeFor(k)]):ASOF_P.map(([k,l])=>[k,l,()=>asOfFor(k)]);
+  }
+  function pkActive(d,pre){
+    if(typeof d.active==='function')return d.active();
+    const v=JSON.stringify(d.get()),m=pre.find(p=>{try{return JSON.stringify(p[2]())===v;}catch(_){return false;}});return m?m[0]:null;
+  }
+  // The header cell: a button (label, ▾) and a small sub-label. o = {kind, label, sub?, short?, cls?, id?, th?}.
+  // short: the label on phones (the dates then sit in the chips above the table). th:false → the button only.
+  function hdrPick(o){
+    o=o||{};const lab=o.short?`<span class="hide-sm">${escH(o.label)}</span><span class="only-sm">${escH(o.short)}</span>`:escH(o.label);
+    const btn=`<button type="button" class="bk-hdrbtn" data-bk="pick" data-pk="${attr(o.kind)}" aria-haspopup="dialog" aria-expanded="false" title="Change dates" aria-label="${attr(`${o.label}${o.sub?' ('+o.sub+')':''}: change dates`)}">${lab}<span class="bk-caret" aria-hidden="true">▾</span></button>`;
+    const sub=o.sub?`<span class="bk-thsub${o.short?' hide-sm':''}">${escH(o.sub)}</span>`:'';
+    if(o.th===false)return btn+sub;
+    return`<th scope="col" class="num bk-pth${o.cls?' '+o.cls:''}"${o.id?` id="${attr(o.id)}"`:''}>${btn}${sub}</th>`;
+  }
+  // A phone chip that opens the same picker ("Start: 30 Nov 2026 ▾").
+  const pickChip=(kind,text)=>`<button type="button" class="chip bk-pchip" data-bk="pick" data-pk="${attr(kind)}" aria-haspopup="dialog" aria-expanded="false">${escH(text)} ▾</button>`;
+  function pickBody(kind,d){
+    const pre=pkPresets(d),on=pkActive(d,pre),v=d.get(),rng=d.type==='range';
+    const a=rng?(v&&v[0])||'':v||'',b=rng?(v&&v[1])||'':'';
+    return`<div class="bk-pick" data-pk="${attr(kind)}">
+      ${pre.length?`<div class="bk-pk-pre" role="group" aria-label="Quick picks">${pre.map(([k,l])=>`<button type="button" class="chip" data-bk="pkpre" data-pk="${attr(kind)}" data-v="${attr(k)}" aria-pressed="${on===k}">${escH(l)}</button>`).join('')}</div>`:''}
+      <div class="bk-pk-dates"><input class="input bk-date" type="date" data-bk="pkd" data-i="0" aria-label="${rng?'From':'As of'}" value="${attr(a)}">${rng?`<span class="muted">to</span><input class="input bk-date" type="date" data-bk="pkd" data-i="1" aria-label="To" value="${attr(b)}">`:''}
+        <button type="button" class="btn btn-secondary btn-sm" data-bk="pkgo" data-pk="${attr(kind)}">Show</button></div>
+      <div class="help err bk-derr" data-pkerr role="alert" hidden>${ic('triangle-alert','s16')}<span>The start date is after the end date</span></div></div>`;
+  }
+  function closePicker(refocus){
+    const s=PK.sheet,el=PK.el,btn=PK.btn;PK.kind=null;PK.sheet=null;PK.el=null;PK.btn=null;
+    if(s)s.close(true);if(el)el.remove();
+    if(btn&&document.contains(btn)){btn.setAttribute('aria-expanded','false');if(el&&refocus)try{btn.focus({preventScroll:true});}catch(_){}}
+  }
+  function openPicker(kind,btn){
+    const d=PICKERS.get(String(kind));if(!d)return false;
+    closePicker();if(typeof closeMenus==='function')closeMenus();
+    PK.kind=String(kind);PK.btn=btn||null;if(btn)btn.setAttribute('aria-expanded','true');
+    if(isMobile()||!btn){
+      PK.sheet=openSheet({title:pkTitle(d),body:pickBody(kind,d),confirmDiscard:false,onClose:()=>{if(!PK.sheet)return;PK.sheet=null;PK.kind=null;if(PK.btn)PK.btn.setAttribute('aria-expanded','false');PK.btn=null;}});
+      return true;
+    }
+    const el=document.createElement('div');el.className='menu bk-pop';el.id='bkPick';el.setAttribute('role','dialog');el.setAttribute('aria-label',pkTitle(d));
+    el.innerHTML=`<div class="menu-title">${escH(pkTitle(d))}</div>${pickBody(kind,d)}`;
+    document.body.appendChild(el);PK.el=el;
+    if(typeof placePopover==='function')placePopover(el,btn);
+    const f=el.querySelector('[aria-pressed="true"]')||el.querySelector('button,input');if(f)f.focus({preventScroll:true});
+    return true;
+  }
+  function pkCommit(kind,value,key){
+    const d=PICKERS.get(String(kind));if(!d)return;
+    closePicker(true);
+    try{d.set(value,key||null);}catch(e){toast(errText(e));return;}
+    if(typeof d.after==='function')d.after();else renderAll();
+  }
+  function pkPreset(el){
+    const d=PICKERS.get(el.dataset.pk);if(!d)return;const p=pkPresets(d).find(x=>x[0]===el.dataset.v);if(!p)return;
+    pkCommit(el.dataset.pk,p[2](),p[0]);
+  }
+  const pkVals=el=>{const r=el.closest('.bk-pick');return r?[...r.querySelectorAll('input[data-bk="pkd"]')].map(i=>i.value):[];};
+  function pkGo(el){
+    const r=el.closest('.bk-pick'),kind=r&&r.dataset.pk,d=kind&&PICKERS.get(kind);if(!d)return;const v=pkVals(el);
+    if(d.type==='range'){if(!validD(v[0])||!validD(v[1])){toast('Enter both dates');return;}if(v[0]>v[1])return;pkCommit(kind,[v[0],v[1]],null);}
+    else{if(!validD(v[0])){toast('Enter a valid date');return;}pkCommit(kind,v[0],null);}
+  }
+  function pkInput(el){
+    const r=el.closest('.bk-pick');if(!r)return;const v=pkVals(el),bad=!!(v.length===2&&v[0]&&v[1]&&v[0]>v[1]);
+    const er=r.querySelector('[data-pkerr]'),b=r.querySelector('[data-bk="pkgo"]');if(er)er.hidden=!bad;if(b)b.disabled=bad;
+  }
+  document.addEventListener('mousedown',e=>{if(PK.el&&!PK.el.contains(e.target)&&!(PK.btn&&PK.btn.contains(e.target)))closePicker(false);});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&PK.el){e.preventDefault();closePicker(true);}});
+  window.addEventListener('resize',()=>{if(PK.el)closePicker(false);});
+
+  // ── Figures. An account's figure opens its ledger for the column's dates; a group's or a
+  // section's opens the General ledger filtered to the accounts under it, with a chip naming it.
+  // o = {plain: blank when 0, link:false}. A zero figure is not a link.
+  function figureHTML(v,codes,from,to,label,o){
+    o=o||{};v=Math.round(v||0);const txt=o.plain?plain(v):money(v);
+    const cs=[...new Set((codes||[]).map(String).filter(Boolean))];
+    if(!v||!cs.length||o.link===false)return txt;
+    return`<button type="button" class="bk-fig" data-bk="fig" data-codes="${attr(cs.join('|'))}" data-from="${attr(from||'')}" data-to="${attr(to||'')}" data-label="${attr(label||'')}" title="${cs.length===1?'Open its ledger':'Open these accounts in the General ledger'}">${txt}</button>`;
+  }
+  const figureCell=(v,codes,from,to,label,o)=>`<td class="num${o&&o.cls?' '+o.cls:''}" data-raw="${Math.round(v||0)}">${figureHTML(v,codes,from,to,label,o)}</td>`;
+  // The check cell: 0 ✓ in --good, or the amount it is off by in --bad.
+  const checkOK=d=>Math.round(d||0)===0;
+  const checkHTML=d=>checkOK(d)?'<span class="bk-good bk-chk" data-ok="1">0 ✓</span>':`<span class="bk-bad bk-chk" data-ok="0">${money(d)}</span>`;
+  const checkCell=(d,cls)=>`<td class="num${cls?' '+cls:''}" data-raw="${Math.round(d||0)}" data-ok="${checkOK(d)?1:0}">${checkHTML(d)}</td>`;
+  // A pair of figures and the change (later − earlier), §11.10b colours. cur = the later or main
+  // figure (shown on phones, with the earlier one and the change in a sub-line), prev = the earlier
+  // or compared one. t = {codes, label} (the click target); o = {cur:{from,to}, prev:{from,to},
+  // dir:'up'|'down'|null, curFirst (Income statement order: Period · Comparison), cls}.
+  function pairTDs(cur,prev,t,o){
+    t=t||{};o=o||{};const C=Math.round(cur||0),P=Math.round(prev||0),cd=o.cur||{},pd=o.prev||{},dir=o.dir||null,cls=o.cls?' '+o.cls:'',L=t.codes||[],lab=t.label||'';
+    const curTD=`<td class="num${cls}" data-k="cur" data-raw="${C}">${figureHTML(C,L,cd.from,cd.to,lab)}<div class="merchant-sub only-sm flex bk-cmpsub">vs ${money(P)} · ${chgHTML(C,P,dir)}</div></td>`;
+    const prevTD=`<td class="num bk-cmp hide-sm${cls}" data-k="prev" data-raw="${P}">${figureHTML(P,L,pd.from,pd.to,lab)}</td>`;
+    const chgTD=`<td class="num hide-sm" data-k="chg" data-raw="${C-P}">${chgHTML(C,P,dir)}</td>`;
+    return o.curFirst?curTD+prevTD+chgTD:prevTD+curTD+chgTD;
+  }
+  const secRow=(key,label,ncol)=>`<tr class="bk-sec" data-sec="${attr(key)}"><th scope="rowgroup" colspan="${ncol}">${escH(label)}</th></tr>`;
+
+  // ── Grouped account rows. rows = [{code, values:[…], name?, badge? (HTML), sub? (HTML), muted?}],
+  // in any order. They come out in chart order under their header accounts ("groups"), each group
+  // with the sum of the rows under it; a single header above every row (the section's own class,
+  // e.g. 3000 Equity under "Equity") is left out. Accounts not in the chart come last, at level 0.
+  // Folds are the chart's fold set (per device). → {items, totals, codes}
+  function groupTree(rows,o){
+    o=o||{};const T=coaTree(),n=o.width!=null?o.width:(rows[0]?rows[0].values.length:0);
+    const by=new Map(rows.map(r=>[String(r.code),r]));
+    const anc=new Map(rows.map(r=>{const c=String(r.code);return[c,accOf(c)?ancestorsOf(c):[]];}));
+    const roots=new Set([...anc.values()].map(a=>a.length?a[a.length-1]:null));
+    const skip=o.keepRoot||roots.size!==1||roots.has(null)?null:[...roots][0];
+    const grp=new Map();
+    for(const[c,a]of anc)for(const p of a){if(p===skip)continue;let g=grp.get(p);if(!g)grp.set(p,g={v:new Array(n).fill(0),codes:[]});by.get(c).values.forEach((v,i)=>{g.v[i]+=Math.round(v||0);});g.codes.push(c);}
+    const up=c=>anc.get(c)||ancestorsOf(c),lvl=c=>up(c).filter(p=>p!==skip).length;
+    const fs=o.fold?foldSet():null,isF=c=>!!fs&&fs.has(c),hid=c=>!!fs&&up(c).some(p=>grp.has(p)&&isF(p));
+    const items=[],seen=new Set();
+    for(const c of T.order){
+      if(grp.has(c)){seen.add(c);if(hid(c))continue;const g=grp.get(c);items.push({t:'grp',code:c,name:nameOf(c),lvl:lvl(c),values:g.v,codes:g.codes,folded:isF(c)});}
+      else if(by.has(c)){seen.add(c);if(hid(c))continue;const r=by.get(c);items.push({t:'acc',code:c,name:r.name||nameOf(c),lvl:lvl(c),values:r.values,codes:[c],row:r});}
+    }
+    for(const r of rows){const c=String(r.code);if(!seen.has(c))items.push({t:'acc',code:c,name:r.name||c,lvl:0,values:r.values,codes:[c],row:r});}
+    const totals=new Array(n).fill(0);for(const r of rows)r.values.forEach((v,i)=>{totals[i]+=Math.round(v||0);});
+    return{items,totals,codes:rows.map(r=>String(r.code))};
+  }
+  // o = {rows, tds(values, target, item) → the amount cells, sec? (data-sec on every row), fold? (default
+  // true), keepRoot?}. target = {codes, label, kind:'group'|'account', code}. → {html, totals, codes, items}
+  function groupRows(o){
+    const g=groupTree(o.rows||[],{fold:o.fold!==false,keepRoot:o.keepRoot,width:o.width}),sec=o.sec?` data-sec="${attr(o.sec)}"`:'';
+    const html=g.items.map(it=>{
+      const isG=it.t==='grp',r=it.row||{},t={codes:it.codes,label:isG?`${it.code} ${it.name}`:it.name,kind:isG?'group':'account',code:it.code};
+      const lead=isG?chevron(it.code,it.name,it.folded):'<span class="bk-sp" aria-hidden="true"></span>';
+      return`<tr class="${isG?'bk-hdr bk-grp':'bk-accrow'}${r.muted?' bk-zero':''}" data-row="${attr(it.code)}" data-kind="${t.kind}"${isG?` data-hdr="${attr(it.code)}"`:''}${sec}>
+        <td class="bk-acc bk-nm" style="--lvl:${it.lvl}"><div class="bk-nmrow">${lead}<div class="bk-nmtxt"><div class="merchant-name"><span class="bk-code">${escH(it.code)}</span>${escH(it.name)}${r.badge||''}</div>${r.sub||''}</div></div></td>${o.tds(it.values,t,it)}</tr>`;}).join('');
+    return{html,totals:g.totals,codes:g.codes,items:g.items};
+  }
+  // Excel rows of the same tree (folds ignored): [code, name, …values], groups bold, indented by level.
+  const xlTree=(rows,vals)=>groupTree(rows,{fold:false}).items.map(it=>({v:[it.code,it.name,...vals(it.values,it)],s:it.t==='grp'?'par':undefined,indent:it.lvl}));
+  // Every postable income and expense account: the earnings lines open these in the General ledger.
+  const plCodes=()=>ax().codes.filter(c=>{const a=accOf(c);return a&&a.postable&&isPL(a.kind);});
 
   /* ══ Journals ══ */
   function jAccSet(v){
@@ -491,176 +669,235 @@
       head:['Date','Number','Accurate no.','Description','Kind','Status','Account','Account name','Memo','Debit','Credit','Foreign amount'],widths:[12,16,14,40,14,10,12,32,30,18,18,24],rows});
   }
 
-  /* ══ General ledger ══ */
-  function glTable(a,from,limit,id){
-    const rows=a.rows,shown=limit?rows.slice(0,limit):rows;
-    const tr=shown.map(r=>`<tr class="clickable" data-bk="vopen" data-id="${attr(r.id)}" tabindex="0"><td class="date">${escH(dShort(r.date))}</td>
-        <td class="bk-no hide-sm">${escH(r.number||'')}</td>
-        <td class="merchant"><div class="merchant-name" style="font-weight:500">${escH(r.description||'—')}</div><div class="merchant-sub"><span class="only-sm">${escH(r.number||'')}</span>${r.memo&&r.memo!==r.description?`<span>${escH(r.memo)}</span>`:''}</div></td>
-        <td class="num hide-sm">${plain(r.debit)}</td><td class="num hide-sm">${plain(r.credit)}</td><td class="num only-sm">${money(r.debit-r.credit)}</td><td class="num" data-raw="${r.running}">${money(r.running)}</td></tr>`).join('');
-    const more=shown.length<rows.length?`<div class="table-foot"><button class="btn btn-ghost btn-sm" data-bk="glmore" data-code="${attr(a.code)}">Show all (${(rows.length-shown.length).toLocaleString('en-GB')} more)</button></div>`:'';
-    return`<div class="table-wrap"><table class="data bk-gltable"${id?` id="${id}"`:''} data-code="${attr(a.code)}"><thead><tr><th scope="col">Date</th><th scope="col" class="hide-sm">Number</th><th scope="col">Description</th><th scope="col" class="num hide-sm">Debit</th><th scope="col" class="num hide-sm">Credit</th><th scope="col" class="num only-sm">Change</th><th scope="col" class="num">Running</th></tr></thead>
-      <tbody><tr class="bk-open"><td class="date">${from?escH(dShort(from)):''}</td><td class="hide-sm"></td><td>Opening</td><td class="hide-sm"></td><td class="hide-sm"></td><td class="only-sm"></td><td class="num bk-opening" data-raw="${a.opening}">${money(a.opening)}</td></tr>
-        ${tr||`<tr><td colspan="7" class="muted">No entries in this range</td></tr>`}</tbody>
-      <tfoot><tr class="bk-tot"><td class="date">Closing</td><td class="hide-sm"></td><td></td><td class="num hide-sm bk-tdr" data-raw="${a.debit}">${plain(a.debit)}</td><td class="num hide-sm bk-tcr" data-raw="${a.credit}">${plain(a.credit)}</td><td class="only-sm"></td><td class="num bk-closing" data-raw="${a.closing}">${money(a.closing)}</td></tr></tfoot></table></div>${more}`;
+  /* ══ General ledger (§11.10e: one table, like EO's Account tab) ══
+     All accounts, one account, or a group opened from a statement total (f.grp = {codes, label}).
+     Per account a heading row with the opening balance, its lines with the running balance, then a
+     closing row with the debit and credit totals. 300 lines at a time. A search (description,
+     number or amount) hides the running balances. */
+  function glData(){
+    const f=st('ledger');
+    const d=report(()=>ledgerLib.gl(null,f.grp?null:(f.acc||null),f.from||null,f.to||null),{accounts:[]});
+    let accs=d.accounts;
+    if(f.grp){const s=new Set(f.grp.codes.map(String));accs=accs.filter(a=>s.has(a.code));}
+    const q=(f.q||'').trim().toLowerCase(),digits=q.replace(/\D/g,''),num=!!digits&&/^[\d.,\s]+$/.test(q);
+    if(q)accs=accs.map(a=>({...a,rows:a.rows.filter(r=>`${r.description||''} ${r.number||''} ${r.memo||''}`.toLowerCase().includes(q)||(num&&String(r.debit||r.credit).includes(digits)))})).filter(a=>a.rows.length);
+    let dr=0,cr=0,n=0;
+    accs=accs.map(a=>{let sd=0,sc=0;for(const r of a.rows){sd+=r.debit;sc+=r.credit;}dr+=sd;cr+=sc;n+=a.rows.length;return{...a,sd,sc};});
+    return{f,q,accs,dr,cr,n,withEntries:accs.filter(a=>a.rows.length).length};
   }
   function renderLedger(){
     const g=gateHTML('General ledger');if(g)return g;
     const f=st('ledger');if(f.acc&&!accOf(f.acc))f.acc='';
-    const d=report(()=>ledgerLib.gl(null,f.acc||null,f.from||null,f.to||null),{accounts:[]});
+    const d=glData(),q=d.q,one=!!f.acc&&!f.grp,lim=U.ledger.shown||GL_PAGE;
+    let left=lim,shown=0,body='',list='';
+    for(const a of d.accs){
+      if(left<=0)break;
+      const take=a.rows.slice(0,left);left-=take.length;shown+=take.length;
+      const nm=`<span class="bk-code">${escH(a.code)}</span>${escH(a.name)}${a.unknown?' <span class="badge warn">Not in your chart</span>':''}${suspB(a.suspended)}`;
+      const narrow=one?'':` clickable" data-bk="led" data-code="${attr(a.code)}" data-from="${attr(f.from)}" data-to="${attr(f.to)}" tabindex="0" title="Show only this account`;
+      body+=`<tr class="bk-sec bk-glh${narrow}" data-code="${attr(a.code)}"><th scope="rowgroup" colspan="5">${nm}<span class="muted" style="font-weight:400"> · opening</span></th><td class="num bk-opening" data-raw="${q?'':a.opening}">${q?'':money(a.opening)}</td></tr>`;
+      list+=`<div class="bk-glsm" data-code="${attr(a.code)}"><span>${nm}<span class="muted" style="font-weight:400"> · opening</span></span>${q?'':money(a.opening)}</div>`;
+      for(const r of take){
+        const memo=r.memo&&r.memo!==r.description?`<div class="merchant-sub"><span>${escH(r.memo)}</span></div>`:'';
+        body+=`<tr class="clickable" data-bk="vopen" data-id="${attr(r.id)}" data-code="${attr(a.code)}" tabindex="0"><td class="date">${escH(dShort(r.date))}</td>
+          <td class="merchant"><div class="merchant-name" style="font-weight:500">${escH(r.description||'—')}</div>${memo}</td><td class="bk-no">${escH(r.number||'')}</td>
+          <td class="num" data-k="debit" data-raw="${r.debit}">${plain(r.debit)}</td><td class="num" data-k="credit" data-raw="${r.credit}">${plain(r.credit)}</td><td class="num bk-run" data-raw="${q?'':r.running}">${q?'':money(r.running)}</td></tr>`;
+        list+=`<button class="list-item" data-bk="vopen" data-id="${attr(r.id)}" data-code="${attr(a.code)}"><span class="li-body"><span class="li-title" style="display:block">${escH(r.description||'—')}</span>
+          <span class="li-sub" style="display:block">${escH(dShort(r.date))} · ${escH(r.number||'')}</span></span><span class="li-amt">${money(r.debit-r.credit)}${q?'':`<span class="bk-glrun">${money(r.running)}</span>`}</span></button>`;
+      }
+      if(take.length===a.rows.length){
+        body+=`<tr class="bk-tot bk-glf" data-code="${attr(a.code)}"><td colspan="3">Closing ${escH(a.code)}${a.rows.length?'':' <span class="muted" style="font-weight:400">· no entries in this range</span>'}</td><td class="num bk-tdr" data-raw="${a.sd}">${plain(a.sd)}</td><td class="num bk-tcr" data-raw="${a.sc}">${plain(a.sc)}</td><td class="num bk-closing" data-raw="${q?'':a.closing}">${q?'':money(a.closing)}</td></tr>`;
+        list+=`<div class="bk-glsm bk-glsmf" data-code="${attr(a.code)}"><span>Closing</span>${q?'':money(a.closing)}</div>`;
+      }
+    }
     const acc=`<select class="input me-select" data-bk="acc" data-p="ledger" aria-label="Account">${accOptions(f.acc,{blank:'All accounts',postable:true,archived:true})}</select>`;
-    const cards=d.accounts.map(a=>`<section class="card flush span-12 bk-gl" data-code="${attr(a.code)}">${cardHead('file-text',`${escH(a.code)} · ${escH(a.name)}${suspB(a.suspended)}`,`${escH(KIND_LABEL[a.kind]||'Not in your chart')} · ${escH(rangeLabel(f.from,f.to))} · debit +, credit −`)}
-        ${glTable(a,f.from,U.ledger.more.has(a.code)?0:200)}</section>`).join('');
-    return`${pageHead('General ledger','Each account’s entries with a running balance, from posted journals.',`${xlBtn('ledger')}${hideBtn()}`)}
-      <div class="bk-bar">${acc}${presetChips('ledger','range')}${dateFields('ledger','range')}</div>${chipsHTML('ledger')}
-      <div class="grid" id="bkGL">${cards||`<section class="card span-12">${emptyHTML('inbox','No entries in this range')}</section>`}</div>`;
+    const title=f.grp?f.grp.label:f.acc?`${f.acc} ${nameOf(f.acc)}`:'General ledger';
+    const facts=`<span class="bk-facts" id="bkGLTot" style="display:flex"><span>Total debit <b data-k="debit" data-raw="${d.dr}">${money(d.dr)}</b></span><span>Total credit <b data-k="credit" data-raw="${d.cr}">${money(d.cr)}</b></span></span>`;
+    const desc=`${escH(rangeLabel(f.from,f.to))} · <span id="bkGLN" data-n="${d.withEntries}">${d.withEntries.toLocaleString('en-GB')} account${d.withEntries===1?'':'s'} with entries</span> · debit +, credit −${facts}`;
+    const pager=`<div class="bk-pager"><span class="help" id="bkGLCount" data-n="${d.n}" data-shown="${shown}">${shown.toLocaleString('en-GB')} of ${d.n.toLocaleString('en-GB')} line${d.n===1?'':'s'}${q?' (filtered; running balances hidden)':''}</span>
+      ${d.n>shown?`<button class="btn btn-secondary btn-sm" data-bk="glmore" id="bkGLMore">Show ${Math.min(GL_PAGE,d.n-shown).toLocaleString('en-GB')} more</button>`:''}</div>`;
+    const table=d.accs.length?`<div class="table-wrap hide-sm"><table class="data bk-gltable" id="bkGL" data-q="${q?1:0}"><thead><tr><th scope="col">Date</th><th scope="col">Description</th><th scope="col">Number</th><th scope="col" class="num">Debit</th><th scope="col" class="num">Credit</th><th scope="col" class="num">Balance</th></tr></thead><tbody>${body}</tbody></table></div>
+      <div class="list bk-list bk-gllist only-sm" id="bkGLList" style="padding:0 var(--card-pad)">${list}</div>${pager}`
+      :`<div id="bkGL" data-empty="1">${emptyHTML('inbox',q?'No lines match the search':'No entries in this range')}</div>`;
+    return`${pageHead(title,desc,`${xlBtn('ledger')}${hideBtn()}`)}
+      <div class="bk-bar">${searchBox('ledger','Search description, number or amount')}${acc}${presetChips('ledger','range')}${dateFields('ledger','range')}</div>${chipsHTML('ledger')}
+      <div class="grid"><section class="card flush span-12" id="bkGLCard">${table}</section></div>`;
   }
   function xlLedger(){
-    const f=st('ledger'),d=report(()=>ledgerLib.gl(null,f.acc||null,f.from||null,f.to||null),{accounts:[]}),rows=[];
-    for(const a of d.accounts){rows.push({v:[a.code,a.name],s:'sec'});
-      rows.push({v:['',f.from||'','','Opening',null,null,a.opening],s:'tot'});
-      for(const r of a.rows)rows.push({v:['',r.date,r.number||'',r.description||'',r.debit||null,r.credit||null,r.running]});
-      rows.push({v:['',f.to||'','','Closing',a.debit,a.credit,a.closing],s:'grand'});}
-    return xlReport({file:`ledger-${f.acc||'all'}-${f.from||'start'}_${f.to||'end'}.xlsx`.replace(/[^\w.-]/g,'_'),sheet:'General ledger',xSplit:0,numCols:[5,6,7],
-      title:`General ledger · ${f.acc?`${f.acc} ${nameOf(f.acc)}`:'All accounts'}`,sub:`${rangeLabel(f.from,f.to)} · amounts in Rp · debit +, credit −`,
-      head:['Account','Date','Number','Description','Debit','Credit','Running'],widths:[14,12,16,44,18,18,20],rows});
+    const d=glData(),f=d.f,q=d.q,rows=[];
+    for(const a of d.accs){rows.push({v:[a.code,a.name],s:'sec'});
+      rows.push({v:['',f.from||'','Opening','',null,null,q?null:a.opening],s:'tot'});
+      for(const r of a.rows)rows.push({v:['',r.date,r.description||'',r.number||'',r.debit||null,r.credit||null,q?null:r.running]});
+      rows.push({v:['',f.to||'',`Closing ${a.code}`,'',a.sd,a.sc,q?null:a.closing],s:'grand'});}
+    const who=f.grp?'group':f.acc||'all';
+    return xlReport({file:`ledger-${who}-${f.from||'start'}_${f.to||'end'}.xlsx`.replace(/[^\w.-]/g,'_'),sheet:'General ledger',xSplit:0,numCols:[5,6,7],
+      title:`General ledger · ${f.grp?f.grp.label:f.acc?`${f.acc} ${nameOf(f.acc)}`:'All accounts'}`,sub:`${rangeLabel(f.from,f.to)} · amounts in Rp · debit +, credit −${q?` · search "${f.q}" (balances left out)`:''}`,
+      head:['Account','Date','Description','Number','Debit','Credit','Balance'],widths:[14,12,44,16,18,18,20],rows});
+  }
+
+  /* ── The three statements share: one card, one table, the help line, phone chips (§11.10e) ── */
+  const STMT_HELP='<p class="help bk-help">Click a column header to change its dates. Click a figure for its ledger.</p>';
+  const dayLabel=iso=>iso===todayISO()?'Today':dLong(iso);
+  const fyOf=iso=>iso.slice(0,4)+'-01-01';
+  function stmtCard(id,icon,title,desc,chips,table){
+    return`<div class="grid"><section class="card flush span-12" id="${id}Card">${cardHead(icon,title,desc)}
+      <div class="bk-pchips only-sm flex">${chips}</div><div class="table-wrap">${table}</div>${STMT_HELP}</section></div>`;
+  }
+  const badgeOf=r=>(r.unknown?' <span class="badge warn">Not in your chart</span>':'')+suspB(r.suspended);
+  function periodPickers(p,cr){
+    const f=st(p);
+    return{period:{kind:p+'-period',label:rangeLabel(f.from,f.to)},cmp:{kind:p+'-cmp',label:rangeLabel(cr[0],cr[1]),sub:CMP_SUB[f.cmp]||'comparison'},
+      chips:`${pickChip(p+'-period',`Period: ${rangeLabel(f.from,f.to)}`)}${pickChip(p+'-cmp',`Compare: ${CMP_SUB[f.cmp]||rangeLabel(cr[0],cr[1])}`)}`};
   }
 
   /* ══ Trial balance ══ */
   function tbData(){
-    const f=st('tb'),t=report(()=>ledgerLib.tb(null,f.from||null,f.to||null),null),cr=cmpRange(f);
-    const c=f.cmp!=='off'&&cr?report(()=>ledgerLib.tb(null,cr[0],cr[1]),null):null;
-    return{f,t,c,cr};
+    const f=st('tb');if(!validD(f.from)||!validD(f.to)||f.from>f.to)return null;
+    const t=report(()=>ledgerLib.tb(null,f.from,f.to),null),cr=cmpOf(f),c=cr?report(()=>ledgerLib.tb(null,cr[0],cr[1]),null):null;
+    if(!t)return null;
+    const m=new Map();
+    for(const r of t.rows)m.set(r.code,{code:r.code,name:r.name,kind:r.kind,unknown:r.unknown,suspended:!!r.suspended,values:[r.opening,r.debit,r.credit,r.closing,0]});
+    if(c)for(const r of c.rows){let x=m.get(r.code);if(!x)m.set(r.code,x={code:r.code,name:r.name,kind:r.kind,unknown:r.unknown,suspended:!!r.suspended,values:[0,0,0,0,0]});x.values[4]=r.closing;}
+    const rows=[...m.values()].sort((a,b)=>cmpCode(a.code,b.code));
+    for(const r of rows){r.muted=r.values.every(v=>!v);r.badge=badgeOf(r);}
+    const ct=c?c.totals:{opening:0,debit:0,credit:0,closing:0};
+    return{f,t,c,cr,ct,rows,secs:[...KINDS,null].map(k=>({k:k||'other',label:k?BAND_LABEL[k]:'Not in your chart',rows:rows.filter(r=>k?r.kind===k:!KINDS.includes(r.kind))})).filter(s=>s.rows.length)};
+  }
+  // Raw amounts (debit +, credit −). Values: [opening, debit, credit, closing, comparison closing].
+  function tbTDs(d){
+    const P={from:d.f.from,to:d.f.to},C={from:d.cr[0],to:d.cr[1]};
+    return(v,t)=>{const[o,dr,cr,cl,cc]=v.map(x=>Math.round(x||0)),L=t.codes,lab=t.label;
+      return`<td class="num hide-sm" data-k="opening" data-raw="${o}">${figureHTML(o,L,P.from,P.to,lab)}</td>
+        <td class="num hide-sm" data-k="debit" data-raw="${dr}">${figureHTML(dr,L,P.from,P.to,lab,{plain:true})}</td><td class="num hide-sm" data-k="credit" data-raw="${cr}">${figureHTML(cr,L,P.from,P.to,lab,{plain:true})}</td>
+        <td class="num bk-cl" data-k="closing" data-raw="${cl}">${figureHTML(cl,L,P.from,P.to,lab)}<div class="merchant-sub only-sm flex bk-cmpsub"><span>Opening ${money(o)}</span><span>Dr ${money(dr)}</span><span>Cr ${money(cr)}</span></div><div class="merchant-sub only-sm flex bk-cmpsub">vs ${money(cc)} · ${chgHTML(cl,cc,null)}</div></td>
+        <td class="num bk-cmp hide-sm" data-k="cmp" data-raw="${cc}">${figureHTML(cc,L,C.from,C.to,lab)}</td><td class="num hide-sm" data-k="chg" data-raw="${cl-cc}">${chgHTML(cl,cc,null)}</td>`;};
   }
   function renderTB(){
     const g=gateHTML('Trial balance');if(g)return g;
-    const{f,t,c,cr}=tbData();if(!t)return`${pageHead('Trial balance','')}<div class="card">${emptyHTML('triangle-alert','Pick a valid date range')}</div>`;
-    const on=!!c,cm=new Map(on?c.rows.map(r=>[r.code,r]):[]);
-    const codes=on?[...new Set([...t.rows.map(r=>r.code),...c.rows.map(r=>r.code)])].sort(cmpCode):t.rows.map(r=>r.code);
-    const tm=new Map(t.rows.map(r=>[r.code,r])),z={opening:0,debit:0,credit:0,closing:0};
-    const cmpLabel=on?`Closing ${rangeLabel(cr[0],cr[1])}`:'';
-    const rows=codes.map(code=>{const r=tm.get(code)||{...z,code,name:(cm.get(code)||{}).name||code,kind:(cm.get(code)||{}).kind},q=cm.get(code)||z;
-      const zero=!r.opening&&!r.debit&&!r.credit&&!r.closing&&(!on||!q.closing);
-      return`<tr class="clickable${zero?' bk-zero':''}" data-bk="tbled" data-code="${attr(code)}" data-row="${attr(code)}" tabindex="0"><td class="bk-no hide-sm">${escH(code)}</td>
-        <td class="bk-acc"><div class="merchant-name"><span class="bk-code only-sm">${escH(code)}</span>${escH(r.name)}${r.unknown?' <span class="badge warn">Not in your chart</span>':''}${suspB(r.suspended||(cm.get(code)||{}).suspended)}</div><div class="merchant-sub only-sm flex" style="gap:6px;flex-wrap:wrap"><span>Opening ${money(r.opening)}</span><span>Dr ${money(r.debit)}</span><span>Cr ${money(r.credit)}</span></div></td>
-        <td class="num hide-sm" data-k="opening" data-raw="${r.opening}">${money(r.opening)}</td><td class="num hide-sm" data-k="debit" data-raw="${r.debit}">${plain(r.debit)}</td><td class="num hide-sm" data-k="credit" data-raw="${r.credit}">${plain(r.credit)}</td>
-        ${amtTDs(r.closing,q.closing,on,null,'bk-cl')}</tr>`;}).join('');
-    const T=t.totals,CT=on?c.totals:z;
+    const d=tbData();if(!d)return`${pageHead('Trial balance','')}<div class="card">${emptyHTML('triangle-alert','Pick a valid date range')}</div>`;
+    const{f,t,ct,cr}=d,tds=tbTDs(d),pk=periodPickers('tb',cr),T=t.totals;
+    let body='';
+    for(const s of d.secs){const G=groupRows({rows:s.rows,sec:s.k,tds});
+      body+=secRow(s.k,s.label,7)+G.html+`<tr class="bk-tot" data-tot="${s.k}"><td>Total ${escH(s.label.toLowerCase())}</td>${tds(G.totals,{codes:G.codes,label:s.label})}</tr>`;}
+    const head=`<thead><tr><th scope="col">Account</th><th scope="col" class="num hide-sm">Opening</th><th scope="col" class="num hide-sm">Debit</th><th scope="col" class="num hide-sm">Credit</th>
+      ${hdrPick({kind:pk.period.kind,label:'Closing',short:'Closing',sub:pk.period.label})}${hdrPick({kind:pk.cmp.kind,label:'Comparison closing',sub:`${pk.cmp.sub} · ${pk.cmp.label}`,cls:'hide-sm'})}<th scope="col" class="num hide-sm">Change</th></tr></thead>`;
+    const all=d.rows.map(r=>r.code),cd=ct.debit-ct.credit;
+    const foot=`<tfoot><tr class="bk-grand" id="bkTBTot"><td>Total</td>${tds([T.opening,T.debit,T.credit,T.closing,ct.closing],{codes:all,label:'All accounts'})}</tr>
+      <tr class="bk-grand" id="bkTBBal" data-ok="${checkOK(T.debit-T.credit)?1:0}"><td>Check: debits − credits</td><td class="hide-sm"></td><td class="hide-sm"></td><td class="hide-sm"></td>${checkCell(T.debit-T.credit)}${checkCell(cd,'hide-sm')}<td class="hide-sm"></td></tr>
+      <tr class="bk-grand" id="bkTBOpen" data-ok="${checkOK(T.opening)?1:0}"><td>Openings net to</td>${checkCell(T.opening,'hide-sm')}<td class="hide-sm"></td><td class="hide-sm"></td><td class="num"><span class="only-sm">${checkHTML(T.opening)}</span></td>${checkCell(ct.opening,'hide-sm')}<td class="hide-sm"></td></tr></tfoot>`;
     return`${pageHead('Trial balance','Opening, debits, credits and closing per account, from posted journals.',`${xlBtn('tb')}${hideBtn()}`)}
-      <div class="bk-bar">${presetChips('tb','range')}${dateFields('tb','range')}${cmpControls('tb','range')}</div>${chipsHTML('tb')}
-      <div class="grid"><section class="card span-12" id="bkTBChecks">
-          ${statusLine(t.balanced,'Debits and credits balance',`Debits ${money(T.debit)} · credits ${money(T.credit)}`,'bkTBBal')}
-          ${statusLine(t.openingBalanced,'Opening balances balance',t.openingBalanced?'Every balance before the start date nets to zero':`Off by ${money(Math.abs(T.opening))}`,'bkTBOpen')}</section></div>
-      <div class="grid"><section class="card flush span-12">${cardHead('square-check',escH(rangeLabel(f.from,f.to)),'Raw amounts: debit +, credit − · tap a row for its ledger')}
-        <div class="table-wrap"><table class="data bk-stmt" id="bkTB"><thead><tr><th scope="col" class="hide-sm">Code</th><th scope="col">Name</th><th scope="col" class="num hide-sm">Opening</th><th scope="col" class="num hide-sm">Debit</th><th scope="col" class="num hide-sm">Credit</th>${amtTHs(on,'Closing',cmpLabel)}</tr></thead>
-        <tbody>${rows}</tbody><tfoot><tr class="bk-grand" id="bkTBTot"><td class="hide-sm"></td><td>Total</td><td class="num hide-sm" data-k="opening" data-raw="${T.opening}">${money(T.opening)}</td><td class="num hide-sm" data-k="debit" data-raw="${T.debit}">${plain(T.debit)}</td><td class="num hide-sm" data-k="credit" data-raw="${T.credit}">${plain(T.credit)}</td>${amtTDs(T.closing,CT.closing,on,null,'bk-cl')}</tr></tfoot></table></div></section></div>`;
-  }
-  function openTBLedger(code){
-    const f=st('tb'),d=report(()=>ledgerLib.gl(null,code,f.from||null,f.to||null),{accounts:[]}),a=d.accounts[0];if(!a)return;
-    openSheet({title:`${a.code} · ${a.name}`,wide:true,body:`<p class="help" style="margin:0 0 8px">${escH(rangeLabel(f.from,f.to))} · debit +, credit −</p>${glTable(a,f.from,0,'bkTBLedger')}
-      <div style="margin-top:12px"><button class="btn btn-ghost btn-sm" data-bk="led" data-code="${attr(code)}" data-from="${attr(f.from)}" data-to="${attr(f.to)}">Open in General ledger${ic('chevron-right','s16')}</button></div>`});
+      ${stmtCard('bkTB','square-check',escH(rangeLabel(f.from,f.to)),`Compared with ${escH(rangeLabel(cr[0],cr[1]))} · raw amounts: debit +, credit −`,pk.chips,
+        `<table class="data bk-stmt" id="bkTB">${head}<tbody>${body}</tbody>${foot}</table>`)}`;
   }
   function xlTB(){
-    const{f,t,c,cr}=tbData();if(!t)return false;const on=!!c,cm=new Map(on?c.rows.map(r=>[r.code,r]):[]),tm=new Map(t.rows.map(r=>[r.code,r]));
-    const codes=on?[...new Set([...t.rows.map(r=>r.code),...c.rows.map(r=>r.code)])].sort(cmpCode):t.rows.map(r=>r.code),z={opening:0,debit:0,credit:0,closing:0};
-    const rows=codes.map(code=>{const r=tm.get(code)||{...z,name:(cm.get(code)||{}).name||code,kind:(cm.get(code)||{}).kind},q=cm.get(code)||z;
-      return{v:[code,r.name,KIND_LABEL[r.kind]||'',r.opening,r.debit,r.credit,r.closing,...(on?xlCmp(r.closing,q.closing):[])]};});
-    const T=t.totals;rows.push({v:['','Total','',T.opening,T.debit,T.credit,T.closing,...(on?xlCmp(T.closing,c.totals.closing):[])],s:'grand'});
-    rows.push({v:['',`Debits and credits balance: ${t.balanced?'yes':'NO'} · opening balances balance: ${t.openingBalanced?'yes':'NO'}`]});
-    return xlReport({file:`trial-balance-${f.from}_${f.to}.xlsx`,sheet:'Trial balance',numCols:[4,5,6,7,...(on?[8,9]:[])],pctCols:on?[10]:[],
-      title:`Trial balance · ${rangeLabel(f.from,f.to)}`,sub:`Amounts in Rp · raw amounts, debit +, credit −${on?` · compared with ${rangeLabel(cr[0],cr[1])}`:''}`,
-      head:['Code','Account','Type','Opening','Debit','Credit','Closing',...(on?[`Closing ${rangeLabel(cr[0],cr[1])}`,'Change','Change %']:[])],widths:[12,40,11,18,18,18,18,...(on?[22,18,11]:[])],rows});
+    const d=tbData();if(!d)return false;const{f,t,ct,cr}=d,T=t.totals,rows=[];
+    const vals=v=>[v[0],v[1],v[2],v[3],...xlCmp(v[3],v[4])];
+    for(const s of d.secs){const G=groupTree(s.rows,{fold:false});rows.push({v:[s.label.toUpperCase()],s:'sec'},...xlTree(s.rows,vals),{v:['',`Total ${s.label.toLowerCase()}`,...vals(G.totals)],s:'tot'});}
+    rows.push({v:['','Total',...vals([T.opening,T.debit,T.credit,T.closing,ct.closing])],s:'grand'});
+    rows.push({v:['','Check: debits − credits',null,null,null,T.debit-T.credit,ct.debit-ct.credit]},{v:['','Openings net to',T.opening,null,null,null,ct.opening]});
+    return xlReport({file:`trial-balance-${f.from}_${f.to}.xlsx`,sheet:'Trial balance',numCols:[3,4,5,6,7,8],pctCols:[9],
+      title:`Trial balance · ${rangeLabel(f.from,f.to)}`,sub:`Amounts in Rp · raw amounts, debit +, credit − · compared with ${rangeLabel(cr[0],cr[1])} (${CMP_SUB[f.cmp]||'comparison'})`,
+      head:['Code','Account','Opening','Debit','Credit','Closing',`Closing ${rangeLabel(cr[0],cr[1])}`,'Change','Change %'],widths:[12,44,18,18,18,18,22,18,11],rows});
   }
 
   /* ══ Income statement ══ */
   function plData(){
-    const f=st('pl'),p=report(()=>ledgerLib.pl(null,f.from||null,f.to||null),null),cr=cmpRange(f);
-    const c=f.cmp!=='off'&&cr?report(()=>ledgerLib.pl(null,cr[0],cr[1]),null):null;
-    const merge=(a,b)=>{const m=new Map();for(const r of a)m.set(r.code,{code:r.code,name:r.name,cur:r.amount,prev:0,suspended:!!r.suspended});for(const r of b||[]){const x=m.get(r.code)||{code:r.code,name:r.name,cur:0,prev:0,suspended:!!r.suspended};x.prev=r.amount;m.set(r.code,x);}return[...m.values()].sort((x,y)=>cmpCode(x.code,y.code));};
-    return p&&{f,p,c,cr,inc:merge(p.income,c&&c.income),exp:merge(p.expense,c&&c.expense)};
-  }
-  function plSection(id,title,icon,rows,tot,ctot,on,dir,cmpLabel,link){
-    const body=rows.map(r=>`<tr class="clickable bk-row" data-bk="led" data-code="${attr(r.code)}" data-from="${attr(link.from)}" data-to="${attr(link.to)}" data-row="${attr(r.code)}" tabindex="0">
-        <td class="bk-no hide-sm">${escH(r.code)}</td><td class="bk-acc"><div class="merchant-name"><span class="bk-code only-sm">${escH(r.code)}</span>${escH(r.name)}${suspB(r.suspended)}</div></td>${amtTDs(r.cur,r.prev,on,dir)}</tr>`).join('');
-    return`<section class="card flush span-12" id="${id}">${cardHead(icon,title,'')}
-      <div class="table-wrap"><table class="data bk-stmt"><thead><tr><th scope="col" class="hide-sm">Code</th><th scope="col">Name</th>${amtTHs(on,'Amount',cmpLabel)}</tr></thead>
-      <tbody>${body||`<tr><td colspan="${on?5:3}" class="muted">Nothing in this range</td></tr>`}</tbody>
-      <tfoot><tr class="bk-tot" data-tot="${id}"><td class="hide-sm"></td><td>Total ${escH(title.toLowerCase())}</td>${amtTDs(tot,ctot,on,dir)}</tr></tfoot></table></div></section>`;
+    const f=st('pl');if(!validD(f.from)||!validD(f.to)||f.from>f.to)return null;
+    const p=report(()=>ledgerLib.pl(null,f.from,f.to),null),cr=cmpOf(f),c=cr?report(()=>ledgerLib.pl(null,cr[0],cr[1]),null):null;
+    if(!p)return null;
+    const merge=(a,b)=>{const m=new Map();for(const r of a)m.set(r.code,{code:r.code,name:r.name,values:[r.amount,0],suspended:!!r.suspended});
+      for(const r of b||[]){const x=m.get(r.code)||{code:r.code,name:r.name,values:[0,0],suspended:!!r.suspended};x.values[1]=r.amount;m.set(r.code,x);}
+      return[...m.values()].sort((x,y)=>cmpCode(x.code,y.code)).map(r=>({...r,badge:badgeOf(r)}));};
+    const z={totalIncome:0,totalExpense:0,net:0};
+    return{f,p,c:c||z,cr,inc:merge(p.income,c&&c.income),exp:merge(p.expense,c&&c.expense)};
   }
   function renderPL(){
     const g=gateHTML('Income statement');if(g)return g;
     const d=plData();if(!d)return`${pageHead('Income statement','')}<div class="card">${emptyHTML('triangle-alert','Pick a valid date range')}</div>`;
-    const{f,p,c,cr}=d,on=!!c,cmpLabel=on?rangeLabel(cr[0],cr[1]):'',link={from:f.from,to:f.to};
-    const net=p.net,loss=net<0,cnet=on?c.net:0;
-    const netCmp=on?`<div class="merchant-sub flex bk-cmpsub" style="font-size:13px">vs ${money(cnet)} (${escH(cmpLabel)}) · ${chgHTML(net,cnet,'up')}</div>`:'';
+    const{f,p,c,cr}=d,pk=periodPickers('pl',cr),o={cur:{from:f.from,to:f.to},prev:{from:cr[0],to:cr[1]},curFirst:true};
+    const part=(k,label,rows,tot,ctot,dir)=>{const G=groupRows({rows,sec:k,tds:(v,t)=>pairTDs(v[0],v[1],t,{...o,dir})});
+      return secRow(k,label,4)+(G.html||`<tr data-sec="${k}"><td colspan="4" class="muted">Nothing in this range</td></tr>`)
+        +`<tr class="bk-tot" data-tot="${k}"><td>Total ${escH(label.toLowerCase())}</td>${pairTDs(tot,ctot,{codes:G.codes,label},{...o,dir})}</tr>`;};
+    const net=p.net,loss=net<0,s=loss?-1:1,all=[...d.inc,...d.exp].map(r=>r.code);
+    const head=`<thead><tr><th scope="col">Account</th>${hdrPick({kind:pk.period.kind,label:pk.period.label,short:'Period',sub:'period'})}${hdrPick({kind:pk.cmp.kind,label:pk.cmp.label,sub:pk.cmp.sub,cls:'hide-sm'})}<th scope="col" class="num hide-sm">Change</th></tr></thead>`;
+    const foot=`<tfoot><tr class="bk-grand" id="bkPLNet" data-raw="${net}" data-loss="${loss?1:0}"><td class="${loss?'bk-bad':''}">${loss?'Net loss':'Net profit'}</td>${pairTDs(s*net,s*c.net,{codes:all,label:loss?'Net loss':'Net profit'},{...o,dir:loss?'down':'up',cls:loss?'bk-bad':''})}</tr></tfoot>`;
     return`${pageHead('Income statement','Income and expenses over a date range, from posted journals. Year-end closing entries never count here.',`${xlBtn('pl')}${hideBtn()}`)}
-      <div class="bk-bar">${presetChips('pl','range')}${dateFields('pl','range')}${cmpControls('pl','range')}</div>${chipsHTML('pl')}
-      <div class="grid">${plSection('bkPLInc','Income','chart-column',d.inc,p.totalIncome,on?c.totalIncome:0,on,'up',cmpLabel,link)}</div>
-      <div class="grid">${plSection('bkPLExp','Expenses','receipt',d.exp,p.totalExpense,on?c.totalExpense:0,on,'down',cmpLabel,link)}</div>
-      <div class="grid"><section class="card flush span-12"><div class="bk-net" id="bkPLNet" data-raw="${net}" data-loss="${loss?1:0}"><span>${loss?'Net loss':'Net profit'} · ${escH(rangeLabel(f.from,f.to))}</span>
-        <span class="bk-net-v${loss?' bk-bad':''}">${money(Math.abs(net))}${netCmp}</span></div></section></div>`;
+      ${stmtCard('bkPL','chart-column',escH(rangeLabel(f.from,f.to)),`Compared with ${escH(rangeLabel(cr[0],cr[1]))} (${escH(pk.cmp.sub)}) · income and expenses shown positive`,pk.chips,
+        `<table class="data bk-stmt" id="bkPL">${head}<tbody>${part('inc','Income',d.inc,p.totalIncome,c.totalIncome,'up')}${part('exp','Expenses',d.exp,p.totalExpense,c.totalExpense,'down')}</tbody>${foot}</table>`)}`;
   }
   function xlPL(){
-    const d=plData();if(!d)return false;const{f,p,c,cr}=d,on=!!c;
-    const row=(code,name,cur,prev,s)=>({v:[code,name,cur,...(on?xlCmp(cur,prev):[])],s});
-    const rows=[{v:['INCOME'],s:'sec'},...d.inc.map(r=>row(r.code,r.name,r.cur,r.prev)),row('','Total income',p.totalIncome,on?c.totalIncome:0,'tot'),
-      {v:['EXPENSES'],s:'sec'},...d.exp.map(r=>row(r.code,r.name,r.cur,r.prev)),row('','Total expenses',p.totalExpense,on?c.totalExpense:0,'tot'),
-      row('',p.net<0?'Net loss (shown negative)':'Net profit',p.net,on?c.net:0,'grand')];
-    return xlReport({file:`income-statement-${f.from}_${f.to}.xlsx`,sheet:'Income statement',numCols:[3,...(on?[4,5]:[])],pctCols:on?[6]:[],
-      title:`Income statement · ${rangeLabel(f.from,f.to)}`,sub:`Amounts in Rp · income and expenses shown positive; net = income − expenses · year-end closing entries left out${on?` · compared with ${rangeLabel(cr[0],cr[1])}`:''}`,
-      head:['Code','Account','Amount',...(on?[rangeLabel(cr[0],cr[1]),'Change','Change %']:[])],widths:[12,46,20,...(on?[22,18,11]:[])],rows});
+    const d=plData();if(!d)return false;const{f,p,c,cr}=d,vals=v=>[v[0],...xlCmp(v[0],v[1])];
+    const rows=[{v:['INCOME'],s:'sec'},...xlTree(d.inc,vals),{v:['','Total income',...vals([p.totalIncome,c.totalIncome])],s:'tot'},
+      {v:['EXPENSES'],s:'sec'},...xlTree(d.exp,vals),{v:['','Total expenses',...vals([p.totalExpense,c.totalExpense])],s:'tot'},
+      {v:['',p.net<0?'Net loss (shown negative)':'Net profit',...vals([p.net,c.net])],s:'grand'}];
+    return xlReport({file:`income-statement-${f.from}_${f.to}.xlsx`,sheet:'Income statement',numCols:[3,4,5],pctCols:[6],
+      title:`Income statement · ${rangeLabel(f.from,f.to)}`,sub:`Amounts in Rp · income and expenses shown positive; net = income − expenses · year-end closing entries left out · compared with ${rangeLabel(cr[0],cr[1])} (${CMP_SUB[f.cmp]||'comparison'})`,
+      head:['Code','Account',rangeLabel(f.from,f.to),rangeLabel(cr[0],cr[1]),'Change','Change %'],widths:[12,46,20,22,18,11],rows});
   }
 
-  /* ══ Balance sheet ══ */
+  /* ══ Balance sheet: Start · End · Change ══ */
+  function bsDates(){const f=st('bs'),E=validD(f.end)?f.end:todayISO(),S=validD(f.start)?f.start:addDays(mStart(E),-1);return{f,S,E};}
   function bsData(){
-    const f=st('bs'),b=report(()=>ledgerLib.bs(null,f.asOf),null),ca=f.cmp!=='off'?cmpAsOf(f):null,c=ca?report(()=>ledgerLib.bs(null,ca),null):null;
-    const merge=(a,x)=>{const m=new Map();for(const r of a)m.set(r.code,{code:r.code,name:r.name,cur:r.amount,prev:0,unknown:r.unknown,suspended:!!r.suspended});for(const r of x||[]){const y=m.get(r.code)||{code:r.code,name:r.name,cur:0,prev:0,suspended:!!r.suspended};y.prev=r.amount;m.set(r.code,y);}return[...m.values()].sort((p,q)=>cmpCode(p.code,q.code));};
-    return b&&{f,b,c,ca,A:merge(b.assets,c&&c.assets),L:merge(b.liabilities,c&&c.liabilities),E:merge(b.equity,c&&c.equity)};
+    const{f,S,E}=bsDates(),a=report(()=>ledgerLib.bs(null,S),null),b=report(()=>ledgerLib.bs(null,E),null);
+    if(!a||!b)return null;
+    const merge=(x,y)=>{const m=new Map();for(const r of y)m.set(r.code,{code:r.code,name:r.name,values:[0,r.amount],unknown:r.unknown,suspended:!!r.suspended});
+      for(const r of x){const z=m.get(r.code)||{code:r.code,name:r.name,values:[0,0],unknown:r.unknown,suspended:!!r.suspended};z.values[0]=r.amount;m.set(r.code,z);}
+      return[...m.values()].sort((p,q)=>cmpCode(p.code,q.code)).map(r=>({...r,badge:badgeOf(r)}));};
+    return{f,S,E,a,b,A:merge(a.assets,b.assets),L:merge(a.liabilities,b.liabilities),Q:merge(a.equity,b.equity)};
   }
-  // The two earnings lines; a negative one is relabelled as a loss, shown positive.
+  // The two earnings lines at both dates; a negative end figure is relabelled as a loss, shown positive.
   function earnRows(d){
-    const{b,c}=d,out=[],pr=b.unclosedPriorEarnings,cy=b.currentYearEarnings,cpr=c?c.unclosedPriorEarnings:0,ccy=c?c.currentYearEarnings:0;
-    if(pr||cpr)out.push({calc:'prior',name:pr<0?'Unclosed prior-year loss':'Unclosed prior-year earnings',loss:pr<0,cur:pr,prev:cpr});
-    out.push({calc:'cy',name:cy<0?'Current-year loss':'Current-year earnings',loss:cy<0,cur:cy,prev:ccy});
+    const{a,b,S,E}=d,out=[],pa=a.unclosedPriorEarnings,pb=b.unclosedPriorEarnings,ca=a.currentYearEarnings,cb=b.currentYearEarnings;
+    if(pa||pb)out.push({calc:'prior',name:pb<0?'Unclosed prior-year loss':'Unclosed prior-year earnings',loss:pb<0,v:[pa,pb],dates:{prev:{from:'',to:addDays(fyOf(S),-1)},cur:{from:'',to:addDays(fyOf(E),-1)}}});
+    out.push({calc:'cy',name:cb<0?'Current-year loss':'Current-year earnings',loss:cb<0,v:[ca,cb],dates:{prev:{from:fyOf(S),to:S},cur:{from:fyOf(E),to:E}}});
     return out;
-  }
-  function bsRows(list,link,on,dir){
-    return list.map(r=>`<tr class="clickable bk-row" data-bk="led" data-code="${attr(r.code)}" data-from="${attr(link.from)}" data-to="${attr(link.to)}" data-row="${attr(r.code)}" tabindex="0">
-      <td class="bk-no hide-sm">${escH(r.code)}</td><td class="bk-acc"><div class="merchant-name"><span class="bk-code only-sm">${escH(r.code)}</span>${escH(r.name)}${r.unknown?' <span class="badge warn">Not in your chart</span>':''}${suspB(r.suspended)}</div></td>${amtTDs(r.cur,r.prev,on,dir)}</tr>`).join('');
   }
   function renderBS(){
     const g=gateHTML('Balance sheet');if(g)return g;
     const d=bsData();if(!d)return`${pageHead('Balance sheet','')}<div class="card">${emptyHTML('triangle-alert','Pick a valid date')}</div>`;
-    const{f,b,c,ca}=d,on=!!c,cmpLabel=on?dLong(ca):'',link={from:b.fyStart,to:b.asOf},nc=on?5:3;
-    const tot=(id,label,cur,prev,dir,grand)=>`<tr class="${grand?'bk-grand':'bk-tot'}" data-tot="${id}"><td class="hide-sm"></td><td>${escH(label)}</td>${amtTDs(cur,prev,on,dir)}</tr>`;
-    const sec=label=>`<tr class="bk-sec"><th scope="rowgroup" colspan="${nc}">${escH(label)}</th></tr>`;
-    const head=`<thead><tr><th scope="col" class="hide-sm">Code</th><th scope="col">Name</th>${amtTHs(on,'Amount',cmpLabel)}</tr></thead>`;
+    const{S,E,a,b}=d,o={prev:{from:fyOf(S),to:S},cur:{from:S<E?addDays(S,1):fyOf(E),to:E}};
+    const tds=dir=>(v,t)=>pairTDs(v[1],v[0],t,{...o,dir});
+    const tot=(k,label,v,codes,grand,dir)=>`<tr class="${grand?'bk-grand':'bk-tot'}" data-tot="${k}"><td>${escH(label)}</td>${pairTDs(v[1],v[0],{codes,label},{...o,dir})}</tr>`;
+    const GA=groupRows({rows:d.A,sec:'A',tds:tds(null)}),GL=groupRows({rows:d.L,sec:'L',tds:tds(null)}),GQ=groupRows({rows:d.Q,sec:'E',tds:tds(null)}),plc=plCodes();
     const earn=earnRows(d).map(r=>{const s=r.loss?-1:1;
-      return`<tr class="bk-row" data-calc="${r.calc}"><td class="hide-sm"></td><td class="bk-acc"><div class="merchant-name${r.loss?' bk-bad':''}">${escH(r.name)}</div></td>${amtTDs(s*r.cur,s*r.prev,on,r.loss?'down':'up',r.loss?'bk-bad':'')}</tr>`;}).join('');
-    const ok=b.balanced;
-    return`${pageHead('Balance sheet','What you own, owe and are worth on a date, from posted journals.',`${xlBtn('bs')}${hideBtn()}`)}
-      <div class="bk-bar">${presetChips('bs','asof')}${dateFields('bs','asof')}${cmpControls('bs','asof')}</div>${chipsHTML('bs')}
-      <div class="grid"><section class="card span-12">${statusLine(ok,ok?'Balanced':'Not balanced',ok?`Assets equal liabilities plus equity on ${escH(dLong(b.asOf))}`:`Assets ${money(b.totalAssets)} · liabilities and equity ${money(b.totalLE)}`,'bkBSCheck')}</section></div>
-      <div class="grid" id="bkBS">
-        <section class="card flush span-6" id="bkBSA">${cardHead('scale','Assets',`As of ${escH(dLong(b.asOf))}`)}
-          <div class="table-wrap"><table class="data bk-stmt">${head}<tbody>${bsRows(d.A,link,on,null)||`<tr><td colspan="${nc}" class="muted">No assets</td></tr>`}</tbody>
-          <tfoot>${tot('A','Total assets',b.totalAssets,on?c.totalAssets:0,null,true)}</tfoot></table></div></section>
-        <section class="card flush span-6" id="bkBSLE">${cardHead('scale','Liabilities and equity',`As of ${escH(dLong(b.asOf))}`)}
-          <div class="table-wrap"><table class="data bk-stmt">${head}<tbody>${sec('Liabilities')}${bsRows(d.L,link,on,null)}${tot('L','Total liabilities',b.totalLiabilities,on?c.totalLiabilities:0,null)}
-            ${sec('Equity')}${bsRows(d.E,link,on,null)}${earn}${tot('E','Total equity',b.totalEquity,on?c.totalEquity:0,'up')}</tbody>
-          <tfoot>${tot('LE','Total liabilities and equity',b.totalLE,on?c.totalLE:0,null,true)}</tfoot></table></div></section></div>`;
+      return`<tr class="bk-accrow" data-calc="${r.calc}" data-sec="E"><td class="bk-acc bk-nm" style="--lvl:0"><div class="bk-nmrow"><span class="bk-sp" aria-hidden="true"></span><div class="bk-nmtxt"><div class="merchant-name${r.loss?' bk-bad':''}">${escH(r.name)}</div></div></div></td>${pairTDs(s*r.v[1],s*r.v[0],{codes:plc,label:r.name},{...r.dates,dir:r.loss?'down':'up',cls:r.loss?'bk-bad':''})}</tr>`;}).join('');
+    const none=k=>`<tr data-sec="${k}"><td colspan="4" class="muted">None</td></tr>`;
+    const dS=a.totalAssets-a.totalLE,dE=b.totalAssets-b.totalLE,ok=checkOK(dS)&&checkOK(dE);
+    const head=`<thead><tr><th scope="col">Account</th>${hdrPick({kind:'bs-start',label:dayLabel(S),sub:d.f.start?'start':'start · end of the month before',cls:'hide-sm'})}${hdrPick({kind:'bs-end',label:dayLabel(E),short:'End',sub:'end'})}<th scope="col" class="num hide-sm">Change</th></tr></thead>`;
+    const body=`<tbody>${secRow('A','Assets',4)}${GA.html||none('A')}${tot('A','Total assets',[a.totalAssets,b.totalAssets],GA.codes,true)}
+      ${secRow('L','Liabilities',4)}${GL.html||none('L')}${tot('L','Total liabilities',[a.totalLiabilities,b.totalLiabilities],GL.codes)}
+      ${secRow('E','Equity',4)}${GQ.html}${earn}${tot('E','Total equity',[a.totalEquity,b.totalEquity],GQ.codes,false,'up')}
+      ${tot('LE','Total liabilities and equity',[a.totalLE,b.totalLE],[...GL.codes,...GQ.codes],true)}</tbody>`;
+    const foot=`<tfoot><tr class="bk-grand" id="bkBSCheck" data-ok="${ok?1:0}"><td>Check: assets − liabilities − equity</td>${checkCell(dS,'hide-sm')}${checkCell(dE)}<td class="hide-sm"></td></tr></tfoot>`;
+    return`${pageHead('Balance sheet','What you own, owe and are worth on two dates, from posted journals.',`${xlBtn('bs')}${hideBtn()}`)}
+      ${stmtCard('bkBS','scale',`${escH(dLong(S))} → ${escH(dLong(E))}`,'Liabilities and equity shown positive',`${pickChip('bs-start',`Start: ${dayLabel(S)}`)}${pickChip('bs-end',`End: ${dayLabel(E)}`)}`,
+        `<table class="data bk-stmt" id="bkBS">${head}${body}${foot}</table>`)}`;
   }
   function xlBS(){
-    const d=bsData();if(!d)return false;const{f,b,c,ca}=d,on=!!c;
-    const row=(code,name,cur,prev,s)=>({v:[code,name,cur,...(on?xlCmp(cur,prev):[])],s});
-    const er=earnRows(d).map(r=>{const s=r.loss?-1:1;return row('',r.name,s*r.cur,s*r.prev);});
-    const rows=[{v:['ASSETS'],s:'sec'},...d.A.map(r=>row(r.code,r.name,r.cur,r.prev)),row('','Total assets',b.totalAssets,on?c.totalAssets:0,'grand'),
-      {v:['LIABILITIES'],s:'sec'},...d.L.map(r=>row(r.code,r.name,r.cur,r.prev)),row('','Total liabilities',b.totalLiabilities,on?c.totalLiabilities:0,'tot'),
-      {v:['EQUITY'],s:'sec'},...d.E.map(r=>row(r.code,r.name,r.cur,r.prev)),...er,row('','Total equity',b.totalEquity,on?c.totalEquity:0,'tot'),
-      row('','Total liabilities and equity',b.totalLE,on?c.totalLE:0,'grand'),{v:['',b.balanced?'Balanced':'NOT balanced']}];
-    return xlReport({file:`balance-sheet-${b.asOf}.xlsx`,sheet:'Balance sheet',numCols:[3,...(on?[4,5]:[])],pctCols:on?[6]:[],
-      title:`Balance sheet as of ${dLong(b.asOf)}`,sub:`Amounts in Rp · liabilities and equity shown positive${on?` · compared with ${dLong(ca)}`:''}`,
-      head:['Code','Account','Amount',...(on?[dLong(ca),'Change','Change %']:[])],widths:[12,46,20,...(on?[20,18,11]:[])],rows});
+    const d=bsData();if(!d)return false;const{S,E,a,b}=d,vals=v=>[v[0],v[1],v[1]-v[0],v[0]?(v[1]-v[0])/Math.abs(v[0]):'—'];
+    const er=earnRows(d).map(r=>{const s=r.loss?-1:1;return{v:['',r.name,...vals([s*r.v[0],s*r.v[1]])]};});
+    const rows=[{v:['ASSETS'],s:'sec'},...xlTree(d.A,vals),{v:['','Total assets',...vals([a.totalAssets,b.totalAssets])],s:'grand'},
+      {v:['LIABILITIES'],s:'sec'},...xlTree(d.L,vals),{v:['','Total liabilities',...vals([a.totalLiabilities,b.totalLiabilities])],s:'tot'},
+      {v:['EQUITY'],s:'sec'},...xlTree(d.Q,vals),...er,{v:['','Total equity',...vals([a.totalEquity,b.totalEquity])],s:'tot'},
+      {v:['','Total liabilities and equity',...vals([a.totalLE,b.totalLE])],s:'grand'},
+      {v:['','Check: assets − liabilities − equity',a.totalAssets-a.totalLE,b.totalAssets-b.totalLE]}];
+    return xlReport({file:`balance-sheet-${S}_${E}.xlsx`,sheet:'Balance sheet',numCols:[3,4,5],pctCols:[6],
+      title:`Balance sheet · ${dLong(S)} → ${dLong(E)}`,sub:'Amounts in Rp · liabilities and equity shown positive · change = end − start',
+      head:['Code','Account',`Start ${dLong(S)}`,`End ${dLong(E)}`,'Change','Change %'],widths:[12,46,20,20,18,11],rows});
+  }
+
+  /* ── The statements' column-header pickers ── */
+  registerPicker('bs-start',{type:'asof',title:'Start: balance at the end of',get:()=>bsDates().S,
+    presets:()=>[['auto','End of the month before',()=>addDays(mStart(bsDates().E),-1)],...ASOF_P.map(([k,l])=>[k,l,()=>asOfFor(k)])],
+    active:()=>st('bs').start?matchAsOf(st('bs').start):'auto',set:(v,k)=>{st('bs').start=k==='auto'?'':v;}});
+  registerPicker('bs-end',{type:'asof',title:'End: balance at the end of',get:()=>bsDates().E,
+    active:()=>matchAsOf(bsDates().E),set:(v,k)=>{st('bs').end=k==='today'?'':v;}});
+  for(const p of['pl','tb']){
+    registerPicker(p+'-period',{type:'range',title:'Period',get:()=>[st(p).from,st(p).to],active:()=>st(p).preset,
+      set:(v,k)=>{const f=st(p);f.from=v[0];f.to=v[1];f.preset=k||matchRange(v[0],v[1]);}});
+    registerPicker(p+'-cmp',{type:'range',title:'Compare with',get:()=>cmpOf(st(p)),
+      presets:()=>[['yoy','Same period last year',()=>cmpRange({...st(p),cmp:'yoy'})],['prev','Previous period',()=>cmpRange({...st(p),cmp:'prev'})]],
+      active:()=>st(p).cmp==='custom'?null:st(p).cmp,set:(v,k)=>{const f=st(p);if(k)f.cmp=k;else{f.cmp='custom';f.cf=v[0];f.ct=v[1];}}});
   }
 
   /* ══ Chart of accounts (UX-GUIDELINE §11.10d) ══
@@ -669,14 +906,17 @@
      accounts under thin guide lines. Every header folds (a per-device convenience in localStorage);
      search and the filters always show their matches. Suspended and archived accounts are hidden
      until "Show hidden (n)". Merged from the old Wealth › Accounts page: All · Own & owe · Not
-     declared, the Book / Market switch, the Declared ticks (STATE.declared, read by the SPT pack) and
+     reported, the Book / Market switch, the Reported ticks (STATE.declared, read by the SPT pack and
+     Reported CALS; reported unless the owner unticks it, §11.10e) and
      the account detail (value, change, 12-month chart, month-end balances, next statement). */
   const FOLD_KEY='et_coa_fold';
   const BAND_LABEL={asset:'Assets',liability:'Liabilities',equity:'Equity',income:'Income',expense:'Expenses'};
-  const SHOW=[['all','All'],['bs','Own & owe'],['undecl','Not declared']];
+  const SHOW=[['all','All'],['bs','Own & owe'],['undecl','Not reported']];
   const isHidden=a=>!!(a&&(a.archived||a.suspended));
   const isBS=k=>k==='asset'||k==='liability';
   const declaredMap=()=>(typeof STATE==='object'&&STATE&&STATE.declared)||{};
+  // Reported unless the owner unticked it (owner, 2026-12-10): only an explicit false means not reported.
+  const rep=(dec,c)=>dec[c]!==false;
   const wAccOf=c=>{try{return typeof wAcc==='function'?wAcc(String(c))||null:null;}catch(_){return null;}};
   function foldSet(){
     if(U.coa.fold)return U.coa.fold;let v=[];
@@ -726,7 +966,7 @@
       return`<button class="strip-cell k-${k}" data-bk="coa-kind" data-k="${k}" aria-pressed="${on}" title="${on?'Show every type':`Show only ${escH(KIND_LABEL[k].toLowerCase())} accounts`}">
         <span class="eyebrow">${l}</span><span class="strip-val" data-raw="${v}">${short(v)}</span><span class="strip-sub">${isPL(k)?escH(ytd):`On ${escH(dShort(f.asOf))}`}</span></button>`;}).join('')}</div></div>`;
   }
-  function undeclared(c,dec){const a=accOf(c);if(!a||!isBS(a.kind)||!a.postable||isHidden(a)||dec[c])return false;const w=wAccOf(c);return!!(w&&w.active&&!w.suspended);}
+  function undeclared(c,dec){const a=accOf(c);if(!a||!isBS(a.kind)||!a.postable||isHidden(a)||rep(dec,c))return false;const w=wAccOf(c);return!!(w&&w.active&&!w.suspended);}
   const filtering=f=>!!(f.q.trim()||f.kind||f.show!=='all');
   // The accounts to show, in tree order: the matches plus every header above them. Folded headers
   // hide what is under them unless a search or a filter is on.
@@ -754,7 +994,7 @@
   }
   const chevron=(key,label,folded)=>`<button class="icon-btn bk-fold" data-bk="coa-fold" data-hdr="${attr(key)}" aria-expanded="${!folded}" aria-label="${folded?'Expand':'Collapse'} ${attr(label)}" title="${folded?'Expand':'Collapse'}">${ic('chevron-down')}</button>`;
   function declBox(c,a,dec,cls){
-    return`<input type="checkbox" class="bk-dchk${cls?' '+cls:''}" data-bk="coa-decl" data-code="${attr(c)}"${dec[c]?' checked':''} aria-label="Declared in your tax return: ${attr(a.name)}" title="Declared in your tax return">`;
+    return`<input type="checkbox" class="bk-dchk${cls?' '+cls:''}" data-bk="coa-decl" data-code="${attr(c)}"${rep(dec,c)?' checked':''} aria-label="Reported in your tax return: ${attr(a.name)}" title="Reported in your tax return">`;
   }
   function coaRowHTML(c,o){
     const A=ax(),a=A.acc.get(c),v=o.amt.get(c)||0,hdr=!a.postable,u=U.coa,fs=o.fold,folded=fs.has(c)&&!o.filt,muted=isHidden(a)?' bk-muted':'',sel=u.sel===c?' selected':'';
@@ -764,12 +1004,12 @@
         <span class="bk-band-v" data-raw="${v}">${money(v)}</span></div></td></tr>`;}
     const bs=isBS(a.kind)&&a.postable,dec=o.dec,lvl=o.lvl;
     const hook=bs&&typeof runHooks==='function'?runHooks('accountsExtraCol',wAccOf(c)||{id:c,name:a.name,side:a.kind,ccy:a.ccy||'IDR'}).join(''):'';
-    const sub=`<span class="only-sm">${escH(c)}</span>${coaBadges(c,a)}${hook}${bs?`<span class="bk-dsub only-sm">${declBox(c,a,dec,'sm')}<span>Declared</span></span>`:''}`;
+    const sub=`<span class="only-sm">${escH(c)}</span>${coaBadges(c,a)}${hook}${bs?`<span class="bk-dsub only-sm">${declBox(c,a,dec,'sm')}<span>Reported</span></span>`:''}`;
     let h=`<tr class="clickable ${hdr?'bk-hdr':'bk-accrow'}${muted}${sel}" data-bk="coa-sel" data-code="${attr(c)}" data-row="${attr(c)}"${hdr?` data-hdr="${attr(c)}" data-kind="group"`:' data-kind="account"'} tabindex="0">
       <td class="bk-no hide-sm">${escH(c)}</td>
       <td class="bk-acc bk-nm" style="--lvl:${lvl}"><div class="bk-nmrow">${hdr?chevron(c,a.name,folded):'<span class="bk-sp" aria-hidden="true"></span>'}<div class="bk-nmtxt"><div class="merchant-name">${escH(a.name)}</div><div class="merchant-sub">${sub}</div></div></div></td>
       <td class="num" data-raw="${v}">${money(v)}</td>
-      <td class="bk-decl hide-sm" data-declared="${bs?(dec[c]?1:0):''}">${bs?declBox(c,a,dec):''}</td><td>${coaActs(c,a)}</td></tr>`;
+      <td class="bk-decl hide-sm" data-declared="${bs?(rep(dec,c)?1:0):''}">${bs?declBox(c,a,dec):''}</td><td>${coaActs(c,a)}</td></tr>`;
     if(u.confirm===c)h+=`<tr class="bk-confirm" id="bkArchConfirm" data-code="${attr(c)}"><td colspan="${NCOL}"><div class="bk-check">${ic('archive')}<span class="li-body"><span class="li-title" style="display:block">Archive ${escH(c)} ${escH(a.name)}?</span>
         <span class="li-sub" style="display:block">It leaves the account pickers and can’t take entries. There is no restore.</span>${u.err?`<span class="help err" id="bkArchErr">${ic('triangle-alert','s16')}<span>${escH(u.err)}</span></span>`:''}</span>
         <button class="btn btn-ghost btn-sm" data-bk="coa-arch-no">Cancel</button><button class="btn btn-danger btn-sm" data-bk="coa-arch-go" data-code="${attr(c)}">Archive</button></div></td></tr>`;
@@ -816,7 +1056,7 @@
         <div class="summary-line" id="bkAccChg">${chg}</div></div>
       <div class="chart-box" style="height:160px;margin:14px 0"><canvas id="bkAccChart" data-ser="${attr(JSON.stringify(ser))}" role="img" aria-label="${attr(`${isPL(k)?'Monthly totals':'Month-end balances'} of ${a.name}`)}"></canvas></div>
       <div class="table-wrap" style="max-height:260px"><table class="data" id="bkAccMonths"><thead><tr><th scope="col">${isPL(k)?'Month':'Month-end'}</th><th scope="col" class="num">${isPL(k)?'Amount':'Balance'}</th></tr></thead><tbody>${rows}</tbody></table></div>
-      ${bs&&a.postable?`<label class="check" style="margin-top:14px"><input type="checkbox" data-bk="coa-decl" data-code="${attr(code)}" id="bkAccDecl"${dec[code]?' checked':''}> Declared in your tax return (SPT)</label>`:''}
+      ${bs&&a.postable?`<label class="check" style="margin-top:14px"><input type="checkbox" data-bk="coa-decl" data-code="${attr(code)}" id="bkAccDecl"${rep(dec,code)?' checked':''}> Reported in your tax return (SPT)</label>`:''}
       ${hook?`<div class="bk-acchook merchant-sub" id="bkAccHook" style="margin-top:10px">${hook}</div>`:''}
       <div class="bk-accbtns"><button class="btn btn-secondary btn-sm" data-bk="led" data-code="${attr(code)}" id="bkAccLed">${ic('file-text','s16')}Open ledger</button>${edit}</div>`;
   }
@@ -843,7 +1083,7 @@
     const show=`<div class="bk-presets" role="group" aria-label="Show accounts">${SHOW.map(([v,l])=>`<button class="chip" data-bk="coa-show" data-v="${v}" aria-pressed="${f.show===v}">${escH(l)}${v==='undecl'?` (${nUndecl})`:''}</button>`).join('')}</div>`;
     const seg=mk.has&&typeof nwViewSeg==='function'?`<span id="bkCoaView">${nwViewSeg()}</span>`:'';
     const tools=`<button class="btn btn-ghost btn-sm" data-bk="coa-foldall" data-v="collapse" id="bkCoaCollapse">Collapse all</button><button class="btn btn-ghost btn-sm" data-bk="coa-foldall" data-v="expand" id="bkCoaExpand">Expand all</button>`;
-    const table=body.n?`<div class="table-wrap"><table class="data bk-stmt bk-coa" id="bkCoa" data-erp="${coaTree().erp?1:0}"><thead><tr><th scope="col" class="hide-sm">Code</th><th scope="col">Name</th><th scope="col" class="num">${mk.on?'Value':'Amount'}</th><th scope="col" class="hide-sm bk-decl" title="Declared in your tax return">Declared</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${body.h}</tbody></table></div>`
+    const table=body.n?`<div class="table-wrap"><table class="data bk-stmt bk-coa" id="bkCoa" data-erp="${coaTree().erp?1:0}"><thead><tr><th scope="col" class="hide-sm">Code</th><th scope="col">Name</th><th scope="col" class="num">${mk.on?'Value':'Amount'}</th><th scope="col" class="hide-sm bk-decl" title="Reported in your tax return">Reported</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead><tbody>${body.h}</tbody></table></div>`
       :`<div style="padding:0 var(--card-pad) var(--card-pad)">${emptyBk('search','No account matches','Clear all filters','clearall',' data-p="coa"')}</div>`;
     return`${pageHead('Chart of accounts','Every account in your book, by code. Tap one to see its value, history and ledger.',`${newBtn}${xlBtn('coa')}${hideBtn()}`)}
       <div class="bk-bar">${searchBox('coa','Search code or name')}${show}<label class="check"><input type="checkbox" data-bk="hid" data-p="coa" ${f.hid?'checked':''}> Show hidden (${nHid})</label>${seg}${presetChips('coa','asof')}${dateFields('coa','asof')}</div>
@@ -876,7 +1116,7 @@
   }
   function toggleDecl(c){
     if(typeof toggleDeclared==='function'){toggleDeclared(c);return;}
-    if(typeof STATE!=='object'||!STATE)return;const d=STATE.declared||(STATE.declared={});d[c]=!d[c];if(typeof scheduleDriveSave==='function')scheduleDriveSave();renderAll();
+    if(typeof STATE!=='object'||!STATE)return;const d=STATE.declared||(STATE.declared={});d[c]=d[c]===false;if(typeof scheduleDriveSave==='function')scheduleDriveSave();renderAll();
   }
   function usedCodes(){const s=new Set();for(const j of journals())for(const l of j.lines)s.add(String(l.account));return s;}
   function archiveReason(msg){
@@ -932,10 +1172,10 @@
   function xlCOA(){
     const f=st('coa'),mk=coaMarket(f),amt=coaAmounts(f.asOf,mk),A=ax(),dec=declaredMap();
     const rows=coaList(f,true).map(c=>{const a=A.acc.get(c),bs=isBS(a.kind)&&a.postable;
-      return{v:[c,a.name,KIND_LABEL[a.kind],amt.get(c)||0,a.postable?'Yes':'No',bs?(dec[c]?'Yes':'No'):'',a.suspended?'Yes':'',a.archived?'Yes':'',a.oldCode||''],s:a.postable?'acc':'par',indent:A.dep.get(c)||0};});
+      return{v:[c,a.name,KIND_LABEL[a.kind],amt.get(c)||0,a.postable?'Yes':'No',bs?(rep(dec,c)?'Yes':'No'):'',a.suspended?'Yes':'',a.archived?'Yes':'',a.oldCode||''],s:a.postable?'acc':'par',indent:A.dep.get(c)||0};});
     return xlReport({file:`chart-of-accounts-${f.asOf}.xlsx`,sheet:'Chart of accounts',numCols:[4],
       title:'Chart of accounts',sub:`Amounts as of ${dLong(f.asOf)}, natural sign (income and expenses: the year to date)${mk.on?' · market values where recorded':''}`,
-      head:['Code','Name','Type','Amount','Postable','Declared','Suspended','Archived','Old code'],widths:[14,46,12,20,10,10,11,10,14],rows});
+      head:['Code','Name','Type','Amount','Postable','Reported','Suspended','Archived','Old code'],widths:[14,46,12,20,10,10,11,10,14],rows});
   }
 
   /* ══ Periods ══ */
@@ -1063,13 +1303,31 @@
 
   /* ── Navigation helpers for every page ── */
   function go(k){if(typeof closeAllSheets==='function')closeAllSheets();if(ACTIVE_TAB===k){renderAll();window.scrollTo(0,0);}else setTab(k);}
-  function openLedger(code,fromDate,toDate){
-    const f=st('ledger');f.acc=code==null?'':String(code);
+  function ledgerDates(f,fromDate,toDate){
     if(fromDate||toDate){f.from=fromDate||'';f.to=toDate||'';f.preset=f.from&&f.to?matchRange(f.from,f.to):null;}
     else Object.assign(f,{from:DEF.ledger().from,to:DEF.ledger().to,preset:'thisYear'});
-    delete U.pend.ledger;U.ledger.more.clear();go('ledger');
+  }
+  // One account's ledger. A header account opens as a group (the accounts under it); a code that
+  // is not in the chart opens as a group of itself, so its lines still show.
+  function openLedger(code,fromDate,toDate){
+    const f=st('ledger'),c=code==null?'':String(code),a=c?accOf(c):null;
+    f.q='';f.grp=null;f.acc='';
+    if(c&&a&&!a.postable)f.grp={codes:leavesOf(c),label:`${c} ${a.name}`};
+    else if(c&&!a)f.grp={codes:[c],label:c};
+    else f.acc=c;
+    ledgerDates(f,fromDate,toDate);
+    delete U.pend.ledger;U.ledger.shown=GL_PAGE;go('ledger');
   }
   window.openLedger=openLedger;
+  // The General ledger filtered to a set of accounts (a statement group or section), with a
+  // removable chip naming it.
+  function openLedgerGroup(codes,fromDate,toDate,label){
+    const cs=[...new Set((codes||[]).map(String).filter(Boolean))];
+    if(cs.length===1&&accOf(cs[0])&&accOf(cs[0]).postable)return openLedger(cs[0],fromDate,toDate);
+    const f=st('ledger');f.q='';f.acc='';f.grp={codes:cs,label:String(label||`${cs.length} accounts`)};
+    ledgerDates(f,fromDate,toDate);
+    delete U.pend.ledger;U.ledger.shown=GL_PAGE;go('ledger');
+  }
   // Journals filtered to a date range and, optionally, to journals touching any income (or
   // expense) account (kind), a status or a journal kind (jkind). Other filters are cleared.
   function openJournals(o){
@@ -1133,8 +1391,12 @@
       case'jpostall':{const ids=jFiltered().filter(j=>j.status==='draft'&&!j.accurateMatch).map(j=>j.id);if(!ids.length)return;
         try{const r=ledgerPostDrafts(ids);toast(`${r.posted.length} posted${r.failed.length?` · ${r.failed.length} need fixing first`:''}`);}catch(e){toast(errText(e));}renderAll();return;}
       case'goperiods':if(el.dataset.y)U.periods.year=+el.dataset.y;go('periods');return;
-      case'glmore':U.ledger.more.add(el.dataset.code);renderAll();return;
-      case'tbled':openTBLedger(el.dataset.code);return;
+      case'glmore':U.ledger.shown=(U.ledger.shown||GL_PAGE)+GL_PAGE;renderAll();return;
+      case'pick':ev&&ev.stopPropagation();if(PK.el&&PK.btn===el){closePicker(true);return;}openPicker(el.dataset.pk,el);return;
+      case'pkpre':pkPreset(el);return;
+      case'pkgo':pkGo(el);return;
+      case'fig':{ev&&ev.stopPropagation();const cs=String(el.dataset.codes||'').split('|').filter(Boolean),fr=el.dataset.from||null,to=el.dataset.to||null;
+        if(cs.length===1)openLedger(cs[0],fr,to);else if(cs.length)openLedgerGroup(cs,fr,to,el.dataset.label);return;}
       case'coa-kind':{const f=st('coa');f.kind=f.kind===el.dataset.k?'':el.dataset.k;renderAll();return;}
       case'coa-show':{const f=st('coa');f.show=SHOW.some(s=>s[0]===el.dataset.v)?el.dataset.v:'all';renderAll();return;}
       case'coa-sel':coaSelect(el.dataset.code);return;
@@ -1163,17 +1425,15 @@
   function onChange(el){
     const a=el.dataset.bk,p=el.dataset.p,f=p?st(p):null;
     switch(a){
-      case'status':case'jkind':case'acc':case'entity':f[a]=el.value;resetPage(p);if(p==='ledger')U.ledger.more.clear();break;
+      case'status':case'jkind':case'acc':case'entity':f[a]=el.value;if(p==='ledger')f.grp=null;resetPage(p);break;
       case'hid':f.hid=el.checked;break;
-      case'cmp':f.cmp=el.value;break;
-      case'cfrom':f.cf=el.value;break;case'cto':f.ct=el.value;break;case'casof':f.cAsOf=el.value;break;
       case're':try{ledgerSetRetainedEarnings(el.value);toast(`Retained earnings: ${el.value}`);}catch(e){toast(errText(e));}break;
       default:return;
     }
     renderAll();
   }
-  const CHANGE=new Set(['status','jkind','acc','entity','hid','cmp','cfrom','cto','casof','re']);
-  const INPUTS=new Set(['q','dfrom','dto','dasof']);
+  const CHANGE=new Set(['status','jkind','acc','entity','hid','re']);
+  const INPUTS=new Set(['q','dfrom','dto','dasof','pkd']);
   const onPage=()=>PAGE_KEYS.includes(ACTIVE_TAB)||ACTIVE_TAB==='accounts';
   document.addEventListener('click',e=>{
     const el=e.target.closest&&e.target.closest('[data-bk]');if(!el||CHANGE.has(el.dataset.bk)||INPUTS.has(el.dataset.bk))return;
@@ -1189,7 +1449,9 @@
   document.addEventListener('change',e=>{const el=e.target.closest&&e.target.closest('[data-bk]');if(el&&CHANGE.has(el.dataset.bk)&&onPage()&&bookReady())onChange(el);});
   let qT=null;
   document.addEventListener('input',e=>{
-    const el=e.target;if(!el||!el.dataset||!onPage())return;const a=el.dataset.bk;
+    const el=e.target;if(!el||!el.dataset)return;const a=el.dataset.bk;
+    if(a==='pkd'){pkInput(el);return;}
+    if(!onPage())return;
     if(a==='dfrom'||a==='dto'||a==='dasof'){pendInput(el);return;}
     if(a!=='q')return;
     const p=el.dataset.p,val=el.value;clearTimeout(qT);
@@ -1197,9 +1459,19 @@
       if(p==='journals'){jRefreshList();const ch=$('bkChips'),nc=chipsHTML('journals');if(ch)ch.outerHTML=nc||'<span id="bkChips" hidden></span>';else renderAll();return;}
       const pos=el.selectionStart;renderAll();const n=document.querySelector(`[data-bk="q"][data-p="${p}"]`);if(n){n.focus();try{n.setSelectionRange(pos,pos);}catch(_){}}},250);
   });
-  // Enter in a typed date field = Show.
-  document.addEventListener('keydown',e=>{const el=e.target;if(e.key!=='Enter'||!el||!el.dataset||!['dfrom','dto','dasof'].includes(el.dataset.bk)||!onPage())return;
+  // Enter in a typed date field = Show (the filter bar's, or a column-header picker's).
+  document.addEventListener('keydown',e=>{const el=e.target;if(e.key==='Enter'&&el&&el.dataset&&el.dataset.bk==='pkd'){const b=el.closest('.bk-pick')&&el.closest('.bk-pick').querySelector('[data-bk="pkgo"]');if(b&&!b.disabled){e.preventDefault();pkGo(b);}return;}if(e.key!=='Enter'||!el||!el.dataset||!['dfrom','dto','dasof'].includes(el.dataset.bk)||!onPage())return;
     const b=document.querySelector(`button[data-bk="dshow"][data-p="${el.dataset.p}"]`);if(b&&!b.disabled){e.preventDefault();b.click();}});
+
+  /* ── Shared pieces for other modules (Reported CALS, js/cals.js): docs/v2-interfaces.md "ETBooks" ── */
+  window.ETBooks=Object.freeze({
+    hdrPick,pickChip,registerPicker,openPicker,closePicker,
+    groupRows,groupTree,xlTree,pairTDs,secRow,figureHTML,figureCell,checkHTML,checkCell,
+    openLedger,openLedgerGroup,
+    money,plain,chgHTML,xlReport,xlCmp,gateHTML,bookReady,accOf,nameOf,leavesOf,
+    STMT_HELP,dates:Object.freeze({todayISO,addDays,mStart,mEnd,shiftKeepEnd,rangeFor,asOfFor,rangeLabel,dLong,dShort,dayLabel,validD}),
+    presets:Object.freeze({range:RANGE_P,asOf:ASOF_P}),
+  });
 
   /* ── Pages and hooks ── */
   registerPage({key:'coa',label:'Chart of accounts',icon:'list-tree',group:'books',order:10,needs:'books',render:renderCOA,afterRender:coaAfter});

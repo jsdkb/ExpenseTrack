@@ -1255,7 +1255,9 @@ function defaultState(){
     // v4.1 (UX §11.10d): spending category → book account, {category: {account, at}}.
     catAccounts: {},
     // v5 (docs/v5-assistant.md §6): applied Ask Claude change sets, newest 200 (summaries only).
-    aiLog: []
+    aiLog: [],
+    // Reported CALS (js/cals.js, docs/v2-interfaces.md §3): the owner's Biaya Hidup per year, {year: {amount, at}}.
+    calsBH: {}
   };
 }
 
@@ -1481,6 +1483,7 @@ function mergeStates(remote, local){
   merged.accurateMatch = newerByKey(remote.accurateMatch, local.accurateMatch);
   merged.catAccounts = newerByKey(remote.catAccounts, local.catAccounts);
   merged.budgets = newerByKey(remote.budgets, local.budgets);
+  merged.calsBH = newerByKey(remote.calsBH, local.calsBH);   // Reported CALS: per year, the newer `at` wins; a cleared year is a dated {deleted:true}
   merged.goals = newerById(remote.goals, local.goals);
   { const r = remote.booksMeta, l = local.booksMeta;
     merged.booksMeta = l && (!r || String(l.generatedAt||'') >= String(r.generatedAt||'')) ? l : (r || null); }
@@ -4510,7 +4513,10 @@ function renderNetWorthCharts(){
 
 /* ── Account detail pieces (the Accounts page itself is merged into Books › Chart of accounts in
    v4.1; js/books.js may reuse these: toggleDeclared, accountDetailHTML, selectAccount, drawAccountChart) ── */
-function toggleDeclared(id,ev){if(ev)ev.stopPropagation();const d=STATE.declared||(STATE.declared={});d[id]=!d[id];scheduleDriveSave();renderAll();}
+/* Reported in the tax return (owner, 2026-12-10, UX §11.10e): reported unless the owner unticked it, so only an
+   explicit false means not reported. The key stays STATE.declared (shared with the SPT pack and Reported CALS). */
+function isReported(id){return ((STATE&&STATE.declared)||{})[id]!==false;}
+function toggleDeclared(id,ev){if(ev)ev.stopPropagation();const d=STATE.declared||(STATE.declared={});d[id]=d[id]===false;scheduleDriveSave();renderAll();}
 function accountDetailHTML(id,li){
   const a=wAcc(id);if(!a)return emptyHTML('landmark','Select an account to see its history');
   const ms=wMonths(),v=wValue(a,li),pv=li>0?wValue(a,li-1):null,good=pv!=null&&(a.side==='asset'?v>=pv:v<=pv);
@@ -4521,7 +4527,7 @@ function accountDetailHTML(id,li){
     ${pv!=null?`<div class="summary-line">${deltaHTML(v,pv,a.side==='asset','vs '+monthLabel(ms[li-1].month))}</div>`:''}
     <div class="chart-box" style="height:160px;margin:14px 0"><canvas id="accChart" role="img" aria-label="Balance history of ${escH(a.name)}"></canvas></div>
     <div class="table-wrap" style="max-height:260px"><table class="data"><thead><tr><th scope="col">Month-end</th><th scope="col" class="num">Balance</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <label class="check" style="margin-top:14px"><input type="checkbox" ${(STATE.declared||{})[a.id]?'checked':''} onchange="toggleDeclared('${escAttr(a.id)}')"> Declared in tax return (SPT)</label>`;
+    <label class="check" style="margin-top:14px"><input type="checkbox" ${isReported(a.id)?'checked':''} onchange="toggleDeclared('${escAttr(a.id)}')"> Reported in tax return (SPT)</label>`;
 }
 function selectAccount(id){
   ACC_SEL=id;
@@ -6413,6 +6419,7 @@ window.addEventListener('load', initAuth);
      registerHook above. Plain scripts in a fixed order, no build step. -->
 <script src="js/ledger.js"></script>
 <script src="js/books.js"></script>
+<script src="js/cals.js"></script>
 <script src="js/entry.js"></script>
 <script src="js/home.js"></script>
 <script src="js/statements.js"></script>

@@ -6,7 +6,8 @@ statement-corrected spending) 2026-11-03; v1.3 (simpler Chart of accounts and Mo
 §11.10) 2026-11-06; v1.4 (Books copied from the owner's ERP: journals, periods, ERP chart,
 filter kit, compare, §11.10b–c) 2026-11-11; v1.5 (Ask Claude assistant on every page, §11.13)
 2026-11-12; v1.6 (spending to journals, clearer chart merged with Accounts, grid journal editor,
-one-flow Month-end, §11.10d) 2026-11-13**
+one-flow Month-end, §11.10d) 2026-11-13; v1.7 (statements in EO Ledger's layout, Reported tick,
+Reported CALS, §11.10e) 2026-12-10**
 
 This document is the design source of truth for ExpenseTrack on web and mobile. Every UI change
 should follow it; anything that needs to break a rule here should update this file first.
@@ -110,7 +111,7 @@ anywhere, and a home screen organised like a financial statement rather than a r
 | **Cash Movements** | Money in vs out per month, where it came from / went, accounts with statement tie-out, re-taggable transactions | `cash-movements.json` (`et-cash/1`) from the local bank-statement pipeline | Shipped 2026-10-22 |
 | **Income** | Income the user types in (date, payer, receiving account, income account), one Accurate voucher per receipt | Drive file (`income`) | Shipped 2026-11-03 |
 | **Investment returns**, **SPT pack** (Wealth group) | Cost vs market and return per holding; year-end assets/liabilities, receivables, currency exposure for the tax return | Snapshot | v2 |
-| **Books** group | Chart of accounts, Journals, General ledger, Balance sheet, Income statement, Trial balance (§11.10) | `books.json` (`et-books/1`) | v2 |
+| **Books** group | Chart of accounts, Journals, General ledger, Balance sheet, Reported CALS, Income statement, Trial balance (§11.10, §11.10e) | `books.json` (`et-books/1`) | v2 |
 | **Plan** group | Budgets (pace per category), Goals (§11.12) | Drive file (`budgets`, `goals`) | v2 |
 | **Settings** | Appearance (theme), categories & rules, auto-note rules, date-category rules, FX rates, data (sync, export, sign out), about | Scattered controls today | Phase 1 |
 
@@ -136,7 +137,8 @@ anywhere, and a home screen organised like a financial statement rather than a r
 │ ▧ SPT pack           │
 │ ─ BOOKS ──────────── │  ← always (each page shows its own import step)
 │   Chart of accounts · Journals · General ledger ·
-│   Balance sheet · Income statement · Trial balance
+│   Balance sheet · Reported CALS · Income statement ·
+│   Trial balance
 │ ─ PLAN ───────────── │
 │   Budgets · Goals    │
 │                      │
@@ -1240,7 +1242,7 @@ particular:
 - A third click returns to the default (date, newest first).
 - Arrow icon: 16px, `--ink-3`, or `--accent` when active.
 
-**Compare with** (Balance sheet, Income statement, Trial balance). A select in the bar:
+**Compare with** (superseded 2026-12-10 by the column-header pickers of §11.10e). A select in the bar:
 **Off** (the default) · Previous period · Same period last year · Custom (two date fields).
 - On web, each amount gains a muted second column and a **Change** column.
   - The change shows the amount and the %. Use `--good` / `--bad` only where up is clearly
@@ -1306,7 +1308,7 @@ particular:
   - a Postable check: an account that already has entries can't become a header.
 - **Phones:** a `.rows` list with the code under the name and the actions in a ⋯ menu.
 
-**General ledger:**
+**General ledger** (layout superseded by §11.10e):
 - **Filters:** dates plus an account (All accounts, or one postable account).
 - **One card per account,** titled `code · name`.
 - **Table:** an **Opening** row, then Date · Number (opens the journal) · Description · Debit ·
@@ -1315,14 +1317,14 @@ particular:
 - Accounts with no opening and no entries are left out.
 - **Phones:** one `.rows` item per entry, showing the running balance.
 
-**Trial balance:**
+**Trial balance** (layout superseded by §11.10e):
 - **Filter:** dates (default 1 Jan – today).
 - **Table:** Code · Name · Opening · Debit · Credit · Closing, with a total row and its double
   rule.
 - **Drill:** a row opens its account ledger in a sheet (Opening row, then the entries).
 - Zero accounts that can take entries are shown, muted.
 
-**Income statement:**
+**Income statement** (layout superseded by §11.10e):
 - **Filter:** dates.
 - **Two cards:**
   - **Income** and **Expenses**, each a flat table: Code · Name (link to its ledger for the same
@@ -1330,7 +1332,7 @@ particular:
   - Then a **Net profit** row, or **Net loss** in `--bad` shown positive.
 - Year-end closing journals never count here.
 
-**Balance sheet:**
+**Balance sheet** (layout superseded by §11.10e):
 - **Filter:** an as-of date.
 - **Web:** two columns. Assets on the left; on the right, Liabilities, Equity, then **Total
   liabilities and equity**.
@@ -1400,14 +1402,14 @@ Where this section and §11.10b, §11.6 or §11.7 disagree, this section wins.
 - **Hidden accounts:** suspended (and archived) accounts are hidden. One check "Show hidden (n)"
   brings them back, muted, with a Suspended or Archived badge.
 - **Merged from Wealth › Accounts** (that page is gone; links to it open the chart):
-  - **Filters:** a chip group All · Own & owe · Not declared.
+  - **Filters:** a chip group All · Own & owe · Not reported (§11.10e).
   - **Value:** a Book / Market switch when market values exist.
-  - **Declared:** on balance-sheet accounts, a column of 20px check boxes ("Declared in your tax
-    return").
+  - **Reported:** on balance-sheet accounts, a column of 20px check boxes ("Reported in your tax
+    return"). Ticked unless the owner unticks it (§11.10e).
   - **Account detail:** tapping a row opens it as the right-hand panel on web (span-5) or a sheet
     on phones. It shows the value, the change vs last month, the 12-month chart, month-end
-    balances, the declared tick, the next statement, and buttons **Open ledger** and **Edit**.
-- **Phones:** class bands stay full width; Declared and Type sit in the row's sub-line.
+    balances, the Reported tick, the next statement, and buttons **Open ledger** and **Edit**.
+- **Phones:** class bands stay full width; Reported and Type sit in the row's sub-line.
 
 **Spending → journal** (Spending transactions list, Credit cards rows, Cash movements spend lines):
 - **Each row:** a ghost icon button `file-plus` labelled "To journal" (36px; a text button in the
@@ -1477,6 +1479,94 @@ footers and rules unchanged):
        month's secondary **Start <month>**.
 - **Old chat closes** stay read-only cards below.
 
+### 11.10e Statements in EO Ledger's layout, Reported tick, Reported CALS (2026-12-10)
+
+Owner, 2026-12-10: "Statement look more similar to EO Ledger, the way it is shown is better",
+for every statement, date comparison and the ledger, keeping ExpenseTrack's colours and look.
+The model is the owner's EO Ledger dashboard; only its layout is taken. Tokens, type, cards,
+`table.data`, chips, sheets and phone patterns stay as in §5–§10.
+
+**One table per statement.** Balance sheet, Income statement and Trial balance are each one
+`card flush span-12` with one `table.data`. The two-card layouts of §11.10b are gone.
+- **First column "Account":** code and name in one cell (`bk-code` before the name). Chart
+  groups (the header accounts of the chart, or one band per type while the chart is not on the
+  ERP structure) are rows with a fold chevron (`bk-fold`, as in the chart of accounts) and their
+  own totals. Accounts sit under them, indented 20px per level. Section rows (Assets,
+  Liabilities, Equity / Income, Expenses) are `bk-sec`; subtotals `bk-tot`; grand totals
+  `bk-grand`. Folds are remembered per device with the chart's fold set.
+- **Amount columns always come in a pair plus Change.** Balance sheet: Start · End · Change.
+  Income statement: Period · Comparison · Change. Trial balance: Opening · Debit · Credit ·
+  Closing · Comparison closing · Change. Change shows the amount and the % per §11.10b, coloured
+  only where up is clearly better.
+- **Dates are picked from the column headers.** Each amount header is a button (label, a small
+  sub-label such as "start" / "end" / "period" / "same period last year", and a ▾). It opens a
+  popover (desktop) or a sheet (phone) with the quick picks (Today, End of last month, End of last
+  year / This month, Last month, This year), a date field (a range for period columns), and for a
+  comparison column "Same period last year" and "Previous period". The filter bar of these pages
+  keeps only search, the hidden toggle and Download Excel; the Compare select and date fields
+  leave it. Under each table a `help` line: "Click a column header to change its dates. Click a
+  figure for its ledger."
+- **Every figure opens the General ledger** for the column's dates: an account's figure opens that
+  account; a group or section total opens the ledger filtered to the accounts under it, with a
+  removable chip naming the group.
+- **Check row at the foot**, `bk-grand` style: "Check: assets − liabilities − equity" (Balance
+  sheet), "Check: debits − credits" and "Openings net to" (Trial balance), with `0 ✓` in `--good`
+  or the amount it is off by in `--bad`. The status lines of §11.10b go.
+- **Defaults:** Balance sheet end = today, start = the end of the month before; Income statement
+  = this year vs the same period last year; Trial balance = this year vs the same period last year.
+- **Phones (< 768px):** unchanged pattern. One amount column (the later one) with the earlier
+  figure and the change in a `merchant-sub` line; Debit/Credit move into the sub-line; the
+  header pickers sit as two chips above the table ("Start: 30 Nov 2026 ▾", "End: Today ▾").
+- **Exports** carry the same columns, groups included as rows.
+
+**General ledger, one table.** Like EO's Account tab.
+- The page head shows "General ledger" (or the group's or account's name), the date range and the
+  number of accounts with entries, with **Total debit** and **Total credit** as two small figures.
+- One `table.data`: Date · Description · Number (opens the journal) · Debit · Credit · Balance.
+  Per account: a heading row (`bk-sec`) "code name · opening" with the opening balance, its lines
+  with the running balance, then a closing row with the debit and credit totals and the closing
+  balance (tabular, semibold).
+- Filters: the account picker (All accounts or one account), the date range (column-header style
+  is not used here; the range chips and date fields stay in the bar), search (description, number
+  or amount; with a search on, running balances are hidden and the count says so).
+- 300 lines at a time, "Show 300 more".
+- Phones: one `.rows` item per line, the account heading rows kept.
+
+**Reported tick.** The chart's "Declared" tick is renamed **Reported** ("Reported in your tax
+return (SPT)"). An account counts as reported unless the owner unticks it; the stored value is
+written only when clicked. The filter chip "Not declared" becomes "Not reported". The SPT pack and
+Ask Claude use the same wording.
+
+**Reported CALS** (new page, Books group, after Balance sheet, icon `scale`, key `cals`).
+Question: *"Do my reported assets move the way my reported income says they should?"*
+- **Table** (one card, the statement rules above): Description · Start · End · Change.
+  Assets (reported), grouped by chart group → **Total reported assets**; Liabilities (reported)
+  → total; Equity accounts, "Unclosed prior-year earnings", "Current-year earnings" → **Total
+  equity**; **Total liabilities and equity**. Footer: "Not-reported assets", "Not-reported
+  liabilities", then the check row "Check: all assets − all liabilities − equity" `0 ✓`.
+  Both headers open the date picker; any day may be picked. Default start 31 Dec last year, end
+  today.
+- **Calculation card** (`card span-12`, a two-column `table.data calc`):
+  Saldo awal (reported assets at start) · + Pendapatan (all income in the period) · − Biaya Hidup
+  (the owner's figure for the end date's year: a right-aligned input with Save, a sub-line
+  "Your figure for 2026 · saved 10 Dec" or "not entered yet") · **= Expected reported assets**
+  (`bk-tot`) · Actual reported assets · **Difference (actual − expected)** (`bk-grand`, `--bad`
+  when negative).
+- **"What makes up the difference"**, a `<details>` under it: Expenses in the book (−) · Biaya
+  Hidup added back (+) · Other equity changes · Reported liabilities change · Not-reported
+  liabilities change · Not-reported assets change (−). Total row "= difference ✓" in `--good`, or
+  "(does not match the difference)" in `--bad`.
+- A muted note under it: "Reported means ticked in the Chart of accounts. Untick an account there
+  to take it out."
+- Every figure opens the General ledger for its accounts and dates.
+- Clarified 2026-12-10 (as built, `js/cals.js`): the start figure is the balance at the end of that
+  day and the period is the day after the start → the end; start figures open the ledger up to the start,
+  end figures and period lines from the day after the start to the end. The two footer rows name their
+  accounts in a small sub-line. An end before the start is read the right way round. Biaya Hidup takes
+  "85.000.000", "Rp 85.000.000" or "-1.000"; Enter or Save stores it, an empty field + Save clears the
+  year; a wrong entry shows an error under the field. The breakdown's open state is kept for the session.
+  Phones: the calculation keeps two columns; the field and Save wrap under each other when narrow.
+
 ### 11.10c Move to the ERP chart (2026-11-11)
 
 A wide sheet from Settings › Your book.
@@ -1542,7 +1632,7 @@ Home                                       [Book | Market]  [hide]
   from the month it was created (`since`).
 - **Investment returns:** cost (book) vs market, unrealised gain and return per holding and overall;
   holdings without a market value show `Book only`; the method footnote (§9.3a).
-- **SPT pack:** year picker in the header; year-end assets and liabilities (the "Declared" ticks),
+- **SPT pack:** year picker in the header; year-end assets and liabilities (the "Reported" ticks),
   receivables with age, currency exposure; statement-table rules (§8.8); Excel export.
 
 ### 11.13 Ask Claude — the assistant (v5, 2026-11-12)
