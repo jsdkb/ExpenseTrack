@@ -639,7 +639,7 @@
     const drafts=f.status==='draft'?jFiltered().filter(j=>j.status==='draft'&&!j.accurateMatch):[];
     const postAll=drafts.length&&typeof ledgerPostDrafts==='function'?`<button class="btn btn-secondary btn-sm" data-bk="jpostall" id="bkJPostAll">${ic('plus','s16')}Post all (${drafts.length})</button>`:'';
     const newBtn=en&&typeof en.open==='function'?(typeof en.newEntryBtn==='function'?en.newEntryBtn('btn-primary'):`<button class="btn btn-primary btn-sm" data-bk="jnew">${ic('plus','s16')}New journal</button>`):'';
-    return`${pageHead('Journals','Every journal in your book: drafts, posted and void. Only posted journals count in the reports.',`${newBtn}${xlBtn('journals')}${hideBtn()}`)}
+    return`${bkHead('Journals','Every journal in your book: drafts, posted and void. Only posted journals count in the reports.',`${newBtn}${xlBtn('journals')}${hideBtn()}`)}
       <div class="bk-bar">${searchBox('journals','Search number or description')}${status}${kind}${acc}${presetChips('journals','range')}${dateFields('journals','range')}</div>
       ${chipsHTML('journals')}
       <div class="grid"><section class="card flush span-7">${cardHead('book-open','Journals','Newest first · amount = total debits',postAll)}<div id="bkJList">${jListHTML()}</div></section>
@@ -652,7 +652,7 @@
     const en=EN();
     if(j.status==='draft'&&en&&typeof en.openDraft==='function'){en.openDraft(j.id);}
     else if(isMobile()){openVoucherSheet(j.id);return;}
-    const p=$('bkVPanel');if(!p){if(ACTIVE_TAB==='journals')renderAll();return;}
+    const p=$('bkVPanel');if(!p){if(ACTIVE_TAB==='journals'&&viewOf('journals')==='journals')renderAll();return;}
     p.innerHTML=voucherHTML(j);
     document.querySelectorAll('#bkJTable tr.selected').forEach(r=>r.classList.remove('selected'));
     const r=document.querySelector(`#bkJTable tr[data-id="${CSS.escape(j.id)}"]`);if(r)r.classList.add('selected');
@@ -719,7 +719,7 @@
     const table=d.accs.length?`<div class="table-wrap hide-sm"><table class="data bk-gltable" id="bkGL" data-q="${q?1:0}"><thead><tr><th scope="col">Date</th><th scope="col">Description</th><th scope="col">Number</th><th scope="col" class="num">Debit</th><th scope="col" class="num">Credit</th><th scope="col" class="num">Balance</th></tr></thead><tbody>${body}</tbody></table></div>
       <div class="list bk-list bk-gllist only-sm" id="bkGLList" style="padding:0 var(--card-pad)">${list}</div>${pager}`
       :`<div id="bkGL" data-empty="1">${emptyHTML('inbox',q?'No lines match the search':'No entries in this range')}</div>`;
-    return`${pageHead(title,desc,`${xlBtn('ledger')}${hideBtn()}`)}
+    return`${bkHead(title,desc,`${xlBtn('ledger')}${hideBtn()}`)}
       <div class="bk-bar">${searchBox('ledger','Search description, number or amount')}${acc}${presetChips('ledger','range')}${dateFields('ledger','range')}</div>${chipsHTML('ledger')}
       <div class="grid"><section class="card flush span-12" id="bkGLCard">${table}</section></div>`;
   }
@@ -886,17 +886,31 @@
       head:['Code','Account',`Start ${dLong(S)}`,`End ${dLong(E)}`,'Change','Change %'],widths:[12,46,20,20,18,11],rows});
   }
 
-  /* ══ Financial statements: one page, two tabs (UX §11.10f) ══
-     Balance sheet · Income statement, each with its own dates, Excel and table ids (bkBS / bkPL).
-     The tab is the core's STMT_VIEW: setTab('bs') opens the Balance sheet tab, setTab('pl') (the old
-     page key, now an alias) the Income statement tab. */
-  const stmtView=()=>typeof STMT_VIEW!=='undefined'&&STMT_VIEW==='pl'?'pl':'bs';
+  /* ══ Tabbed pages (UX §11.10f/g): Financial statements and Entries ══
+     The core's PAGE_TABS / PAGE_VIEW / pageView() hold which tab is open; setTab(<tab key>) opens it.
+     A tab is shown only when its module loaded (Reported CALS: js/cals.js, Cash flow: js/cashflow.js). */
+  const TAB_LABEL={bs:'Balance sheet',pl:'Income statement',cals:'Reported CALS',cf:'Cash flow',journals:'Journals',ledger:'General ledger'};
+  const tabOn=k=>k==='cals'?!!(window.ETCals&&ETCals.view):k==='cf'?!!(window.ETCashflow&&ETCashflow.view):true;
+  const tabsOf=page=>((typeof PAGE_TABS!=='undefined'&&PAGE_TABS[page])||[]).filter(tabOn);
+  const viewOf=page=>{const v=typeof pageView==='function'?pageView(page):page;return tabsOf(page).includes(v)?v:page;};
+  function tabsSeg(page){
+    const t=tabsOf(page);if(t.length<2)return'';const v=viewOf(page);
+    return`<div class="seg bk-ptabs" id="${page==='bs'?'fsViewSeg':'enViewSeg'}" role="group" aria-label="${page==='bs'?'Statement':'Entries'}" style="margin-bottom:20px;max-width:100%;overflow-x:auto;scrollbar-width:none">${t.map(k=>`<button type="button" data-bk="ptab" data-v="${k}" aria-pressed="${v===k}">${TAB_LABEL[k]}</button>`).join('')}</div>`;
+  }
+  // The page head of a tabbed page's view, with the tabs under it.
+  const bkHead=(title,desc,actions)=>pageHead(title,desc,actions)+tabsSeg(typeof tabPageOf==='function'?(tabPageOf(ACTIVE_TAB)||ACTIVE_TAB):ACTIVE_TAB);
+  const stmtView=()=>viewOf('bs');
   function renderStatements(){
     const g=gateHTML('Financial statements');if(g)return g;
-    const v=stmtView(),tabs=[['bs','Balance sheet'],['pl','Income statement']];
-    const seg=`<div class="seg" id="fsViewSeg" role="group" aria-label="Statement" style="margin-bottom:20px">${tabs.map(([k,l])=>`<button type="button" data-bk="fsview" data-v="${k}" aria-pressed="${v===k}">${l}</button>`).join('')}</div>`;
-    return`${pageHead('Financial statements',v==='pl'?PL_DESC:BS_DESC,`${xlBtn(v)}${hideBtn()}`)}${seg}${v==='pl'?plCard():bsCard()}`;
+    const v=stmtView();
+    if(v==='cals'||v==='cf'){const m=(v==='cals'?ETCals:ETCashflow).view();
+      return`${pageHead('Financial statements',m.desc,m.actions)}${tabsSeg('bs')}${m.body}`;}
+    return`${pageHead('Financial statements',v==='pl'?PL_DESC:BS_DESC,`${xlBtn(v)}${hideBtn()}`)}${tabsSeg('bs')}${v==='pl'?plCard():bsCard()}`;
   }
+  // On a phone the tabs can be wider than the screen: bring the open one into view.
+  function tabsAfter(){for(const s of document.querySelectorAll('.bk-ptabs')){const b=s.querySelector('[aria-pressed="true"]');
+    if(b&&s.scrollWidth>s.clientWidth)s.scrollLeft=Math.max(0,b.offsetLeft-s.offsetLeft-(s.clientWidth-b.offsetWidth)/2);}}
+  const renderEntries=()=>viewOf('journals')==='ledger'?renderLedger():renderJournals();
 
   /* ── The statements' column-header pickers ── */
   registerPicker('bs-start',{type:'asof',title:'Start: balance at the end of',get:()=>bsDates().S,
@@ -1314,7 +1328,7 @@
   }
 
   /* ── Navigation helpers for every page ── */
-  function go(k){if(typeof closeAllSheets==='function')closeAllSheets();if(ACTIVE_TAB===k){renderAll();window.scrollTo(0,0);}else setTab(k);}
+  function go(k){if(typeof closeAllSheets==='function')closeAllSheets();const p=tabPageOf(k)||k;if(ACTIVE_TAB===p&&viewOf(p)===k){renderAll();window.scrollTo(0,0);}else setTab(k);}
   function ledgerDates(f,fromDate,toDate){
     if(fromDate||toDate){f.from=fromDate||'';f.to=toDate||'';f.preset=f.from&&f.to?matchRange(f.from,f.to):null;}
     else Object.assign(f,{from:DEF.ledger().from,to:DEF.ledger().to,preset:'thisYear'});
@@ -1398,7 +1412,7 @@
       case'page':U[p].page+=Number(el.dataset.d);if(p==='journals'){jRefreshList();const c=$('bkJList');if(c&&c.getBoundingClientRect().top<0)c.scrollIntoView({block:'start'});}else renderAll();return;
       case'led':ev&&ev.stopPropagation();openLedger(el.dataset.code,el.dataset.from||null,el.dataset.to||null);return;
       case'jopen':jSelect(el.dataset.id);return;
-      case'vopen':if(ACTIVE_TAB==='journals'&&!isMobile()&&$('bkVPanel')){if(typeof closeAllSheets==='function')closeAllSheets();jSelect(el.dataset.id);}else openVoucherSheet(el.dataset.id);return;
+      case'vopen':if(ACTIVE_TAB==='journals'&&viewOf('journals')==='journals'&&!isMobile()&&$('bkVPanel')){if(typeof closeAllSheets==='function')closeAllSheets();jSelect(el.dataset.id);}else openVoucherSheet(el.dataset.id);return;
       case'jnew':{const en=EN();if(en&&typeof en.open==='function')en.open();return;}
       case'jpostall':{const ids=jFiltered().filter(j=>j.status==='draft'&&!j.accurateMatch).map(j=>j.id);if(!ids.length)return;
         try{const r=ledgerPostDrafts(ids);toast(`${r.posted.length} posted${r.failed.length?` · ${r.failed.length} need fixing first`:''}`);}catch(e){toast(errText(e));}renderAll();return;}
@@ -1431,7 +1445,7 @@
       case'punlock':openReasonSheet(el.dataset.m,'unlock');return;
       case'plock':try{ledgerLockPeriod(el.dataset.m);toast(`${mLab(el.dataset.m)} locked`);}catch(e){toast(errText(e));}renderAll();return;
       case'aview':openAuditView(el.dataset.i);return;
-      case'fsview':if(stmtView()!==el.dataset.v)setTab(el.dataset.v);return;
+      case'ptab':{const p=tabPageOf(el.dataset.v);if(p&&viewOf(p)!==el.dataset.v)setTab(el.dataset.v);return;}
       case'xl':{const fn={bs:xlBS,pl:xlPL,tb:xlTB,journals:xlJournals,ledger:xlLedger,coa:xlCOA}[el.dataset.r];if(fn&&bookReady()){el.disabled=true;Promise.resolve(fn()).finally(()=>{el.disabled=false;});}return;}
     }
   }
@@ -1488,9 +1502,8 @@
 
   /* ── Pages and hooks ── */
   registerPage({key:'coa',label:'Chart of accounts',icon:'list-tree',group:'books',order:10,needs:'books',render:renderCOA,afterRender:coaAfter});
-  registerPage({key:'journals',label:'Journals',icon:'book-open',group:'books',order:20,needs:'books',render:renderJournals});
-  registerPage({key:'ledger',label:'General ledger',short:'Ledger',icon:'file-text',group:'books',order:30,needs:'books',render:renderLedger});
-  registerPage({key:'bs',label:'Financial statements',short:'Statements',icon:'scale',group:'books',order:40,needs:'books',render:renderStatements});
+  registerPage({key:'journals',label:'Entries',icon:'book-open',group:'books',order:20,needs:'books',render:renderEntries,afterRender:tabsAfter});
+  registerPage({key:'bs',label:'Financial statements',short:'Statements',icon:'scale',group:'books',order:40,needs:'books',render:renderStatements,afterRender:tabsAfter});
   registerPage({key:'tb',label:'Trial balance',icon:'square-check',group:'books',order:60,needs:'books',render:renderTB});
   registerPage({key:'periods',label:'Periods',icon:'calendar-check',group:'books',order:70,needs:'books',render:renderPeriods});
   registerPage({key:'audit',label:'Audit trail',icon:'history',group:'books',order:80,needs:'books',render:renderAudit});

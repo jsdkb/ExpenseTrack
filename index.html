@@ -1257,7 +1257,10 @@ function defaultState(){
     // v5 (docs/v5-assistant.md §6): applied Ask Claude change sets, newest 200 (summaries only).
     aiLog: [],
     // Reported CALS (js/cals.js, docs/v2-interfaces.md §3): the owner's Biaya Hidup per year, {year: {amount, at}}.
-    calsBH: {}
+    calsBH: {},
+    // Cash flow (js/cashflow.js, docs/v2-interfaces.md §3): the accounts left out of the everyday cash flow
+    // (big one-off costs the owner picks), {ids: [account codes], at}. Private: never in code.
+    cfLeaveOut: { ids: [], at: '' }
   };
 }
 
@@ -1484,6 +1487,8 @@ function mergeStates(remote, local){
   merged.catAccounts = newerByKey(remote.catAccounts, local.catAccounts);
   merged.budgets = newerByKey(remote.budgets, local.budgets);
   merged.calsBH = newerByKey(remote.calsBH, local.calsBH);   // Reported CALS: per year, the newer `at` wins; a cleared year is a dated {deleted:true}
+  // Cash flow's left-out accounts: one setting, the newer `at` wins (a tie keeps this device's).
+  merged.cfLeaveOut = (entryAt(local.cfLeaveOut) >= entryAt(remote.cfLeaveOut) ? local.cfLeaveOut : remote.cfLeaveOut) || { ids: [], at: '' };
   merged.goals = newerById(remote.goals, local.goals);
   { const r = remote.booksMeta, l = local.booksMeta;
     merged.booksMeta = l && (!r || String(l.generatedAt||'') >= String(r.generatedAt||'')) ? l : (r || null); }
@@ -1908,7 +1913,13 @@ let CHARTS={};
 let ACTIVE_BANK='all';
 let ACTIVE_TAB='home';               // home (js/home.js; falls back to overview) | overview (= Spending) | cards | … | settings | more
 let SPEND_VIEW='tx';                 // the Spending page's view (UX §11.2): tx (Transactions) | insights
-let STMT_VIEW='bs';                  // Books › Financial statements tab (UX §11.10f): bs (Balance sheet) | pl (Income statement)
+// Pages with tabs (UX §11.10f/g): page key → its tab keys (the first is the page's own). Each tab key is
+// also a way in: setTab('ledger') opens Entries on its General ledger tab, setTab('cals') Financial
+// statements on Reported CALS. A tab whose module did not load is left out by the page itself.
+const PAGE_TABS={bs:['bs','pl','cals','cf'],journals:['journals','ledger']};
+const PAGE_VIEW={bs:'bs',journals:'journals'};
+function pageView(page){return PAGE_VIEW[page]||page;}
+function tabPageOf(t){for(const[p,v]of Object.entries(PAGE_TABS))if(v.includes(t))return p;return null;}
 let CARDS_SUB='current';             // current | history | fx
 let CCP_EST_FROM='', CCP_EST_TO='';
 let CCP_CARD='all';                  // all | Maybank | OCBC CC
@@ -2433,14 +2444,15 @@ const TAB_TITLES={overview:'Spending',spending:'Spending',cards:'Credit cards',n
 // it (Net worth, Home, the SPT pack, Ask Claude) lands on the chart, with ACC_SEL kept for it.
 // Daily spending and Spending are one page (key `overview`, UX §11.2): the old key `spending` is
 // an alias that opens it on the Insights view. Any other way in opens it on Transactions.
-// The Balance sheet and Income statement are one Books page (key `bs`, UX §11.10f) with two tabs:
-// `bs` opens it on the Balance sheet tab, the old key `pl` is an alias that opens the Income statement tab.
-function tabAlias(t){return t==='accounts'?(pageByKey('coa')?'coa':'networth'):t==='spending'?'overview':t==='pl'&&pageByKey('bs')?'bs':t;}
+// Tabbed pages (PAGE_TABS): a tab key opens its page on that tab; the old page keys (`pl`, `cals`,
+// `ledger`) are such tab keys now.
+function tabAlias(t){if(t==='accounts')return pageByKey('coa')?'coa':'networth';if(t==='spending')return'overview';
+  const p=tabPageOf(t);return p&&p!==t&&pageByKey(p)?p:t;}
 function setTab(t){
-  const ins=t==='spending',sv=t==='bs'||t==='pl'?t:null;
+  const ins=t==='spending',tp=tabPageOf(t),sv=tp?t:null;
   t=tabAlias(t);
-  if(sv&&t==='bs'&&t===ACTIVE_TAB&&STMT_VIEW!==sv){STMT_VIEW=sv;renderAll();window.scrollTo(0,0);return;}
-  if(sv&&t==='bs')STMT_VIEW=sv;
+  if(sv&&t===tp&&t===ACTIVE_TAB&&PAGE_VIEW[tp]!==sv){PAGE_VIEW[tp]=sv;renderAll();window.scrollTo(0,0);return;}
+  if(sv&&t===tp)PAGE_VIEW[tp]=sv;
   if(t===ACTIVE_TAB){if(t==='coa'&&ACC_SEL){renderAll();return;}if(ins&&SPEND_VIEW!=='insights'){setSpendView('insights');return;}
     // Tapping Spending again while on Insights goes back to the Transactions view.
     if(!ins&&t==='overview'&&SPEND_VIEW==='insights'){setSpendView('tx');window.scrollTo(0,0);return;}
@@ -4174,6 +4186,7 @@ function brandLoaderHTML(){
 function renderAll(){
   if(ACTIVE_TAB==='home'&&!pageByKey('home'))ACTIVE_TAB='overview';
   if(ACTIVE_TAB==='spending')SPEND_VIEW='insights';
+  {const tp=tabPageOf(ACTIVE_TAB);if(tp&&tp!==ACTIVE_TAB&&pageByKey(tp))PAGE_VIEW[tp]=ACTIVE_TAB;}   // a saved old key (ledger, pl…) opens its tab
   ACTIVE_TAB=tabAlias(ACTIVE_TAB);
   runHooks('beforeRender');
   buildNav();updateTopbar();renderSyncUI();
@@ -6425,6 +6438,7 @@ window.addEventListener('load', initAuth);
 <script src="js/ledger.js"></script>
 <script src="js/books.js"></script>
 <script src="js/cals.js"></script>
+<script src="js/cashflow.js"></script>
 <script src="js/entry.js"></script>
 <script src="js/home.js"></script>
 <script src="js/statements.js"></script>

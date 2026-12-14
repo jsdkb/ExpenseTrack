@@ -8,7 +8,8 @@ filter kit, compare, §11.10b–c) 2026-11-11; v1.5 (Ask Claude assistant on eve
 2026-11-12; v1.6 (spending to journals, clearer chart merged with Accounts, grid journal editor,
 one-flow Month-end, §11.10d) 2026-11-13; v1.7 (statements in EO Ledger's layout, Reported tick,
 Reported CALS, §11.10e) 2026-12-10; v1.8 (one Financial statements page with tabs, Hibah in
-Reported CALS, §11.10f) 2026-12-14**
+Reported CALS, §11.10f) 2026-12-14; v1.9 (Entries page, four statement tabs, Cash flow, §11.10g)
+2026-12-14**
 
 This document is the design source of truth for ExpenseTrack on web and mobile. Every UI change
 should follow it; anything that needs to break a rule here should update this file first.
@@ -112,7 +113,7 @@ anywhere, and a home screen organised like a financial statement rather than a r
 | **Cash Movements** | Money in vs out per month, where it came from / went, accounts with statement tie-out, re-taggable transactions | `cash-movements.json` (`et-cash/1`) from the local bank-statement pipeline | Shipped 2026-10-22 |
 | **Income** | Income the user types in (date, payer, receiving account, income account), one Accurate voucher per receipt | Drive file (`income`) | Shipped 2026-11-03 |
 | **Investment returns**, **SPT pack** (Wealth group) | Cost vs market and return per holding; year-end assets/liabilities, receivables, currency exposure for the tax return | Snapshot | v2 |
-| **Books** group | Chart of accounts, Journals, General ledger, Financial statements (Balance sheet · Income statement tabs), Reported CALS, Trial balance (§11.10, §11.10e, §11.10f) | `books.json` (`et-books/1`) | v2 |
+| **Books** group | Chart of accounts, Entries (Journals · General ledger tabs), Financial statements (Balance sheet · Income statement · Reported CALS · Cash flow tabs), Trial balance, Periods, Audit trail (§11.10, §11.10e, §11.10f, §11.10g) | `books.json` (`et-books/1`) | v2 |
 | **Plan** group | Budgets (pace per category), Goals (§11.12) | Drive file (`budgets`, `goals`) | v2 |
 | **Settings** | Appearance (theme), categories & rules, auto-note rules, date-category rules, FX rates, data (sync, export, sign out), about | Scattered controls today | Phase 1 |
 
@@ -1595,6 +1596,54 @@ Biaya Hidup · = Expected reported assets · Actual · Difference.
 - In "What makes up the difference", "Other equity changes" leaves the Hibah accounts out (sub-line
   "Capital put in or taken out, Hibah left out"), so the total still equals the difference.
 - Excel carries the "+ Hibah" step.
+
+### 11.10g Entries; four statement tabs; Cash flow (2026-12-14)
+
+Owner, 2026-12-14: Financial statements and Reported CALS as tabs of one page; Journals and General
+ledger together; a net cash flow of current assets only, leaving out some one-off costs and Hibah.
+Answers: tabs Balance sheet · Income statement · Reported CALS · Cash flow (Trial balance stays its
+own page); one Entries page; the owner ticks the accounts to leave out once (saved privately);
+current assets = the whole Current assets group. This section wins over §11.10e/f where they
+disagree.
+
+**Books menu:** Chart of accounts · Entries · Financial statements · Trial balance · Periods · Audit
+trail.
+
+**Tabbed pages (one rule for both).** A page with tabs shows its view's own page head (title,
+description, actions follow the open tab), then a segmented control (`seg`) of its tabs, then the
+view. Every old page key is a tab key: opening it (menu link, ledger link, Ask Claude) opens the page
+on that tab; the menu item highlighted is the page. Choosing the page from the menu opens its first
+tab (Journals, Balance sheet).
+- **Entries** (key `journals`, order 20, icon `book-open`): tabs **Journals · General ledger**. Each
+  tab keeps its own head (the ledger head names the account when one is chosen). A figure that opens
+  the ledger, or a journal, lands on the right tab.
+- **Financial statements** (key `bs`): tabs **Balance sheet · Income statement · Reported CALS ·
+  Cash flow**. Reported CALS (§11.10e/f) and Cash flow each keep their own description and Download
+  Excel. A tab whose module did not load is not shown.
+
+**Cash flow tab** (key `cf`). Question: *"How much did my current assets grow or shrink, leaving out
+the one-off accounts I picked and the Hibah I received?"*
+- Current assets = the postable accounts under the asset header named "Current assets" (also "Aset
+  lancar", "Aktiva lancar", "Harta lancar"; else the header with code 1100). None → empty state
+  "No Current assets group in your chart" with how to fix it.
+- Dates: Start and End chips in the summary card head (pickers `cf-start` / `cf-end`), default 31
+  Dec of last year → today, kept for the session. Period = start + 1 day → end; posted journals only.
+- **Summary card:** Current assets at the start · at the end · **= Change in current assets** ·
+  **+ Left-out accounts added back** · **− Hibah received taken off** · **= Everyday net cash flow**
+  (`bk-grand`, `--good` / `--bad`), then the check row "journals = change in balances" (0 ✓). Each
+  figure opens the accounts behind it in Entries › General ledger for its dates. Note line: a
+  left-out cost paid by card counts when the card is paid, not when it was spent.
+- **By month** table (flush card): Month · Change · Left out, added back · Hibah, taken off ·
+  Everyday net, with a Total row. On phones only Everyday net stays as a column; the rest is a
+  sub-line under the month.
+- **Left out of the everyday cash flow** card: the ticked accounts as badges (code and name), button
+  Choose accounts / Change. The sheet lists every postable account outside current assets, grouped
+  Expenses · Other assets · Liabilities · Equity · Income, with a search box; Save writes the private
+  setting and redraws. Nothing in the book changes.
+- Per posted journal: m = its net movement in current assets. Money that left current assets for a
+  left-out account is added back (up to what went there); money that came back from one is taken
+  off. Hibah credited in the same journal as money coming in is taken off (up to that money).
+- Excel `cash-flow-<start>_<end>.xlsx`: summary, months, left-out accounts, current assets.
 
 ### 11.10c Move to the ERP chart (2026-11-11)
 

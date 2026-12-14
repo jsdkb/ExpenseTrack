@@ -1,7 +1,7 @@
 /* ExpenseTrack — Reported CALS (UX-GUIDELINE.md §11.10e; contract docs/v2-interfaces.md §7, docs/v4-books.md §7).
    Question: "Do my reported assets move the way my reported income says they should?"
 
-   One Books page (key 'cals', after the Balance sheet):
+   A tab of Books › Financial statements (tab key 'cals'; its own page until 2026-12-14):
    - a balance sheet of the reported accounts (ticked "Reported" in the Chart of accounts, i.e. not
      unticked: isReported(code)) on two dates, with the not-reported assets and liabilities in the
      footer and the check row "all assets − all liabilities − equity";
@@ -208,14 +208,15 @@
         </tbody></table></div></details>
       <p class="help cl-note">Reported means ticked in the Chart of accounts. Untick an account there to take it out.</p></section>`;
   }
-  function renderCals(){
-    const g=B.gateHTML('Reported CALS');if(g)return g;
+  // The Reported CALS tab of Financial statements (js/books.js renderStatements draws the page head and tabs).
+  function calsView(){
     const d=calsData();
-    const acts=`<button class="btn btn-secondary btn-sm" data-cl="xl" id="clXL">${ic('download','s16')}Download Excel</button>${hideBtn()}`;
-    if(!d)return`${pageHead('Reported CALS','')}<div class="card">${emptyHTML('triangle-alert','Pick a valid date')}</div>`;
-    return`${pageHead('Reported CALS','Your reported (SPT) balance sheet, and whether reported assets moved the way reported income says they should. From posted journals.',acts)}
-      <div class="grid">${tableHTML(d)}${calcHTML(d)}</div>`;
+    const actions=`<button class="btn btn-secondary btn-sm" data-cl="xl" id="clXL">${ic('download','s16')}Download Excel</button>${hideBtn()}`;
+    if(!d)return{desc:'',actions,body:`<div class="card">${emptyHTML('triangle-alert','Pick a valid date')}</div>`};
+    return{desc:'Your reported (SPT) balance sheet, and whether reported assets moved the way reported income says they should. From posted journals.',
+      actions,body:`<div class="grid">${tableHTML(d)}${calcHTML(d)}</div>`};
   }
+  const onTab=()=>ACTIVE_TAB==='bs'&&typeof pageView==='function'&&pageView('bs')==='cals';
 
   /* ── Excel: the table, then the calculation and its breakdown ── */
   function xlCals(){
@@ -266,7 +267,7 @@
   }
   document.addEventListener('click',e=>{
     const el=e.target.closest&&e.target.closest('[data-cl]');if(!el||el.disabled)return;
-    if(ACTIVE_TAB!=='cals'||!B.bookReady())return;
+    if(!onTab()||!B.bookReady())return;
     if(el.dataset.cl==='bhsave')saveFromInput();
     else if(el.dataset.cl==='xl'){el.disabled=true;Promise.resolve(xlCals()).finally(()=>{el.disabled=false;});}
   });
@@ -276,7 +277,6 @@
   document.addEventListener('toggle',e=>{if(e.target&&e.target.id==='clGap')F.gapOpen=e.target.open;},true);
 
   // For tests and other modules: the figures and the Biaya Hidup helpers (no personal data).
-  window.ETCals=Object.freeze({data:calsData,parseRupiah,bhSave,bhRec,dates:calsDates,isHibah});
-
-  registerPage({key:'cals',label:'Reported CALS',icon:'scale',group:'books',order:45,needs:'books',render:renderCals});
+  window.ETCals=Object.freeze({data:calsData,parseRupiah,bhSave,bhRec,dates:calsDates,isHibah,view:calsView});
+  // No page of its own since 2026-12-14: Reported CALS is a tab of Financial statements (setTab('cals')).
 })();

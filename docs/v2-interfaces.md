@@ -92,9 +92,10 @@ imported by an older app version gains the new fields only when the next (newer)
 | `STATE.cardMap` | C | `{[emailBank]: statementAccountId \| ''}` — which statement account a bank's email alerts are checked against. Needed when a bank has several cards (or to link a bank whose name doesn't match); `''` = not linked. Unset = automatic by name |
 | `STATE.budgets` | D | `{[category]: {monthly: number, since: 'YYYY-MM', at}}` |
 | `STATE.goals` | D | `[{id, name, kind: 'networth'\|'liquid'\|'saving'\|'account', target, by: 'YYYY-MM', accounts?: [code], since: 'YYYY-MM', at}]`. `since` = the month the goal was created; set once and kept on every edit (`at` changes on every edit, so it can't date the goal). A `saving` goal counts net-worth change from the end of the month before `since`. Older goals without `since` fall back to `at`'s month |
+| `STATE.cfLeaveOut` | Cash flow (`js/cashflow.js`, 2026-12-14) | `{ids: [account codes], at}`: the accounts the owner leaves out of the everyday cash flow (big one-off costs). Private: only in the state, never in code |
 | `STATE.calsBH` | Reported CALS (`js/cals.js`) | `{[year 'YYYY']: {amount: whole rupiah, at}}`: the owner's Biaya Hidup (living costs) per calendar year, typed on the Reported CALS page. Clearing a year writes the tombstone `{deleted: true, at}`. Private: only in the state (Drive appData), never in code |
 
-Defaults (`defaultState()`): `booksMeta: null, stmtFix: {}, cardMap: {}, budgets: {}, goals: [], calsBH: {}`.
+Defaults (`defaultState()`): `booksMeta: null, stmtFix: {}, cardMap: {}, budgets: {}, goals: [], calsBH: {}, cfLeaveOut: {ids: [], at: ''}`.
 Create `stmtFix.match` / `.added` / `.review` on first write.
 
 Merge rule for new keys (`mergeStates`, when two devices saved at once):
@@ -104,6 +105,7 @@ Merge rule for new keys (`mergeStates`, when two devices saved at once):
 - `cardMap`: per bank. Values are plain ids without `at`, so this device's choice wins per bank
   (same as `monthEndCfg.stmtMap`).
 - `calsBH`: per year (`newerByKey`, like `budgets`).
+- `cfLeaveOut`: one setting; the side with the newer `at` wins whole (a tie keeps this device's).
 - `budgets`: per category. `goals`: per `id`, this device's order first, then goals only the
   other device has.
 - Removing something: write a dated tombstone instead of deleting the key — `{deleted: true, at}`
@@ -138,10 +140,14 @@ Pages:
   its Insights view, and stays reserved —, Credit cards 30; Net worth 10, Cash movements 20, Income 30, Accounts 40, Month-end 50). A `top` page with
   `order` below 10 comes first: Home is `order: 5`; Checks (js/checks.js) is `order: 40`. The
   resulting menu is Home · Spending · Credit cards · Checks · Wealth (Net worth, Cash movements, Income, Investment returns 35,
-  Accounts, Month-end, SPT pack 60) · Books (Chart of accounts, Journals, General ledger, Financial
-  statements (Balance sheet · Income statement tabs, key `bs`; `pl` is an alias for its Income statement
-  tab, core `STMT_VIEW`), Reported CALS, Trial balance) · Plan (Budgets, Goals); Settings sits in the sidebar
-  footer.
+  Accounts, Month-end, SPT pack 60) · Books (Chart of accounts, Entries, Financial statements, Trial
+  balance, Periods, Audit trail) · Plan (Budgets, Goals); Settings sits in the sidebar footer.
+- Tabbed pages (2026-12-14, UX §11.10g), core `PAGE_TABS = {bs: ['bs','pl','cals','cf'], journals:
+  ['journals','ledger']}`, `PAGE_VIEW` (open tab per page, session) and `pageView(page)`,
+  `tabPageOf(tabKey)`. `tabAlias()` maps a tab key to its page when the page is registered;
+  `setTab(tabKey)` opens the page on that tab (and switches tab when already on the page). Only the
+  page keys are registered (`journals` = Entries, `bs` = Financial statements); `pl`, `cals`, `cf`,
+  `ledger` are tab keys, not pages.
 - Landing page: `defaultTab()` = `home` when js/home.js registered it, else `overview`. The app
   starts on it and every sign-in (`onSignedIn`) returns to it.
 - Phone bottom bar: exactly the keys in `BOTTOM_KEYS` = `home, overview, cards, networth`, shown
@@ -467,7 +473,23 @@ pieces above and `ledgerLib.bs` / `ledgerLib.pl`; its own CSS is scoped `cl-`; i
     "= difference ✓" when |sum − difference| < 1.
 - Ledger links: start figures open the ledger up to the start date; end figures and period lines
   from start + 1 to end; the earnings lines as on the Balance sheet.
-- `window.ETCals` = `{data(), parseRupiah(text), bhSave(year, text), bhRec(year), dates(), isHibah(row)}`; `data()` also
+- Since 2026-12-14 a tab of Financial statements (tab key `cals`), not a page: `ETCals.view()` returns
+  `{desc, actions, body}` and js/books.js `renderStatements` draws the head and tabs around it.
+- `window.ETCals` = `{data(), parseRupiah(text), bhSave(year, text), bhRec(year), dates(), isHibah(row), view()}`; `data()` also
   returns `hibah` and `hibahCodes` (for tests;
   `parseRupiah`: "85.000.000", "Rp 85.000.000", "-1.000" → whole rupiah, "" → null = clear, else NaN).
 - Excel: `reported-cals-<start>_<end>.xlsx`, the table, then the calculation and the breakdown.
+
+**Cash flow** (`js/cashflow.js`, 2026-12-14, UX §11.10g; tab key `cf` of Financial statements; loaded after js/cals.js):
+- Current assets = postable asset accounts under the asset header named "Current assets" / "Aset
+  lancar" / "Aktiva lancar" / "Harta lancar" (else the header with code 1100). Left out = `STATE.cfLeaveOut.ids`
+  that are in the chart and not current assets. Hibah = postable equity accounts with `ETCals.isHibah`.
+- Dates: pickers `cf-start` / `cf-end` (`ETBooks.registerPicker`), default 31 Dec of last year → today; period
+  start + 1 → end; posted journals only.
+- Per posted journal in the period (`split`): m = Σ current-asset lines (debit +); o = Σ left-out lines;
+  h = −Σ Hibah lines. add = min(−m, o) when m < 0 < o; −min(m, −o) when o < 0 < m; else 0. m′ = m + add.
+  hib = min(m′, h) when both > 0; −min(−m′, −h) when both < 0; else 0. everyday = m′ − hib.
+- Check: Σ m = `bs(end)` − `bs(start)` over the current assets (|diff| < 1 → ✓).
+- `window.ETCashflow` = `{view(), data(), dates(), currentAssets(), split(voucher, CA, LO, HB), setLeaveOut(ids), leaveSheet()}`;
+  `data()` → `{S, E, from, ca: {head, codes}, lo, hb, start, end, T: {m, add, hib, every, nLo, nHb}, months: [{ym, from, to, m, add, hib, every}], diff, ok}`.
+- Excel: `cash-flow-<start>_<end>.xlsx`.
