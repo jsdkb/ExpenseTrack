@@ -1258,8 +1258,9 @@ function defaultState(){
     aiLog: [],
     // Reported CALS (js/cals.js, docs/v2-interfaces.md §3): the owner's Biaya Hidup per year, {year: {amount, at}}.
     calsBH: {},
-    // Cash flow (js/cashflow.js, docs/v2-interfaces.md §3): the accounts left out of the everyday cash flow
-    // (big one-off costs the owner picks), {ids: [account codes], at}. Private: never in code.
+    // Cash flow (js/cashflow.js, docs/v2-interfaces.md §3): the accounts the owner ticked to leave out of the
+    // everyday cash flow (big one-off costs), {ids: [account codes], at}. Not used by the tab since 2026-12-15;
+    // kept for the separate cash flows planned next. Private: never in code.
     cfLeaveOut: { ids: [], at: '' },
     // Cash flow: the owner's changes to which accounts count as current assets, on top of the ones the
     // app finds itself: {add: [codes], drop: [codes], at}. Private: never in code.
@@ -1490,7 +1491,7 @@ function mergeStates(remote, local){
   merged.catAccounts = newerByKey(remote.catAccounts, local.catAccounts);
   merged.budgets = newerByKey(remote.budgets, local.budgets);
   merged.calsBH = newerByKey(remote.calsBH, local.calsBH);   // Reported CALS: per year, the newer `at` wins; a cleared year is a dated {deleted:true}
-  // Cash flow's left-out accounts and its current-asset changes: one setting each, the newer `at` wins (a tie keeps this device's).
+  // Cash flow's left-out accounts (kept for the separate cash flows) and its current-asset changes: one setting each, the newer `at` wins (a tie keeps this device's).
   merged.cfLeaveOut = (entryAt(local.cfLeaveOut) >= entryAt(remote.cfLeaveOut) ? local.cfLeaveOut : remote.cfLeaveOut) || { ids: [], at: '' };
   merged.cfCurrent = (entryAt(local.cfCurrent) >= entryAt(remote.cfCurrent) ? local.cfCurrent : remote.cfCurrent) || { add: [], drop: [], at: '' };
   merged.goals = newerById(remote.goals, local.goals);

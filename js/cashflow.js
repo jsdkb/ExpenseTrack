@@ -1,6 +1,5 @@
 /* ExpenseTrack — Cash flow (UX-GUIDELINE.md §11.10g; contract docs/v2-interfaces.md §7).
-   Question: "How much did my current assets grow or shrink, leaving out the one-off accounts I picked
-   and the Hibah I received?"
+   Question: "How much money came into and went out of my current assets?"
 
    A tab of Books › Financial statements (tab key 'cf', js/books.js renderStatements draws the page head
    and the tabs). Loaded by index.html right after js/cals.js.
@@ -17,20 +16,15 @@
        The owner adds or drops accounts in the "Counted as current assets" card: STATE.cfCurrent =
        {add, drop, at}. Counted = (found ∪ add) − drop.
    - Period = start + 1 day → end; the start is a balance at the end of that day. Posted journals only.
-   - Per posted journal in the period: m = its net movement in current assets (debit +).
-       o = its net debit to the left-out accounts (the owner's pick). Money that left current assets for
-           them (m < 0, o > 0) is added back: min(−m, o); money that came back from them (m > 0, o < 0)
-           is taken off: min(m, −o).
-       h = its net credit to the Hibah accounts (ETCals.isHibah: equity named, or grouped under, "Hibah").
-           Money it brought in (m′ > 0, h > 0, m′ = m after the step above) is taken off: min(m′, h);
-           Hibah given back (m′ < 0, h < 0) is added back the same way.
-       everyday = m′ − hibah part.
-     So a left-out cost paid by card counts only when the card is paid (that journal has no left-out line).
+   - Per posted journal in the period: m = its net movement in current assets (debit +). m > 0 is money in,
+     m < 0 money out; a move between two current-asset accounts nets to 0 and counts as neither.
+     Net cash flow = money in + money out.
    - Check: Σ m = current assets at the end − at the start.
 
-   The left-out accounts are the owner's private setting STATE.cfLeaveOut = {ids, at}, the current-asset
-   changes STATE.cfCurrent = {add, drop, at} (Drive appData; for each the newer `at` wins in mergeStates). No account, name or figure of the owner is in this file: the repo is
-   public. Ledger links, pickers and Excel come from window.ETBooks (js/books.js). */
+   The owner's current-asset changes are the private setting STATE.cfCurrent = {add, drop, at} (Drive
+   appData; the newer `at` wins in mergeStates). STATE.cfLeaveOut (the 2026-12-14 left-out ticks) is kept
+   in the state, unused here, for the separate cash flows planned next. No account, name or figure of the
+   owner is in this file: the repo is public. Ledger links, pickers and Excel come from window.ETBooks (js/books.js). */
 (function(){
   'use strict';
   const B=window.ETBooks;
@@ -47,9 +41,7 @@
     .cf-opt{display:flex;align-items:center;gap:10px;padding:10px 4px;border-top:1px solid var(--border);cursor:pointer}
     .cf-opt input{width:20px;height:20px;flex-shrink:0}
     .cf-opt .bk-code{margin-right:6px}
-    .cf-kind{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);margin:14px 0 2px;font-weight:500}
-    .cf-kind:first-child{margin-top:0}
-    .cf-opt[hidden],.cf-kind[hidden]{display:none}
+    .cf-opt[hidden]{display:none}
     .cf-opt .cf-auto{margin-left:6px;font-size:12px;color:var(--text-3)}
     .cf-zero{margin:12px 0 0;padding:10px 12px;border-radius:8px;background:var(--surface-2,rgba(127,127,127,.08))}
     #cfMonths td.num,#cfMonths th.num{white-space:nowrap}
@@ -107,51 +99,32 @@
     STATE.cfCurrent={add:[...on].filter(c=>!f.includes(c)).sort(cmpCode),drop:f.filter(c=>!on.has(c)),at:new Date().toISOString()};
     if(typeof scheduleDriveSave==='function')scheduleDriveSave();
   }
-  function hibahCodes(){
-    const isH=window.ETCals&&ETCals.isHibah;if(!isH)return[];
-    return Object.values(accounts()).filter(a=>a&&a.kind==='equity'&&postable(a)&&isH({code:a.id,name:a.name})).map(a=>String(a.id)).sort(cmpCode);
-  }
-  function leaveRec(){const r=(typeof STATE==='object'&&STATE&&STATE.cfLeaveOut)||null;return r&&Array.isArray(r.ids)?r:{ids:[],at:''};}
-  function leaveCodes(ca){const acc=accounts(),c=new Set(ca);return[...new Set(leaveRec().ids.map(String))].filter(k=>acc[k]&&!c.has(k)).sort(cmpCode);}
-  function setLeaveOut(ids){
-    STATE.cfLeaveOut={ids:[...new Set((ids||[]).map(String))].sort(cmpCode),at:new Date().toISOString()};
-    if(typeof scheduleDriveSave==='function')scheduleDriveSave();
-  }
-
   /* ── The figures ── */
   const monthLabel=ym=>{const[y,m]=ym.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('en-GB',{month:'short',year:'numeric'});};
   function balanceOf(asOf,codes){
     const set=new Set(codes);let r;try{r=ledgerLib.bs(null,asOf);}catch(e){console.warn('Cash flow',e);return null;}
     return(r.assets||[]).filter(x=>set.has(String(x.code))).reduce((t,x)=>t+(x.amount||0),0);
   }
-  // One posted journal → {m, add, hib, every}.
-  function split(v,CA,LO,HB){
-    let m=0,o=0,h=0;
-    for(const l of v.lines||[]){const a=String(l.account),x=Number(l.amount)||0;if(CA.has(a))m+=x;else if(LO.has(a))o+=x;else if(HB.has(a))h-=x;}
-    const add=m<0&&o>0?Math.min(-m,o):m>0&&o<0?-Math.min(m,-o):0,m2=m+add;
-    const hib=m2>0&&h>0?Math.min(m2,h):m2<0&&h<0?-Math.min(-m2,-h):0;
-    return{m,add,hib,every:m2-hib};
-  }
+  // One posted journal → its net movement in the current assets (debit +).
+  function moveOf(v,CA){let m=0;for(const l of v.lines||[])if(CA.has(String(l.account)))m+=Number(l.amount)||0;return m;}
   function cfData(){
     const{S,E}=cfDates(),ca=currentAssets();
     if(!ca.codes.length)return{S,E,ca,none:true};
-    const lo=leaveCodes(ca.codes),hb=hibahCodes().filter(c=>!ca.codes.includes(c)&&!lo.includes(c));
-    const CA=new Set(ca.codes),LO=new Set(lo),HB=new Set(hb);
+    const CA=new Set(ca.codes);
     const start=balanceOf(S,ca.codes),end=balanceOf(E,ca.codes);if(start==null||end==null)return null;
     const from=S<E?D.addDays(S,1):'',months=new Map();
     if(from)for(let m=from.slice(0,7);m<=E.slice(0,7);m=D.addDays(D.mEnd(m+'-01'),1).slice(0,7))
-      months.set(m,{ym:m,from:m+'-01'<from?from:m+'-01',to:D.mEnd(m+'-01')>E?E:D.mEnd(m+'-01'),m:0,add:0,hib:0,every:0,n:0,nLo:0,nHb:0});
-    const T={m:0,add:0,hib:0,every:0,nLo:0,nHb:0};let vsIn=0;
+      months.set(m,{ym:m,from:m+'-01'<from?from:m+'-01',to:D.mEnd(m+'-01')>E?E:D.mEnd(m+'-01'),inn:0,out:0,net:0,nIn:0,nOut:0});
+    const T={inn:0,out:0,net:0,nIn:0,nOut:0};
     let vs=[];try{vs=Object.values(LEDGER().vouchers||{});}catch(_){}
     for(const v of vs){
       if(!v||v.status!=='posted'||!from||!(v.date>=from&&v.date<=E))continue;
-      const x=split(v,CA,LO,HB);if(!x.m&&!x.add&&!x.hib)continue;vsIn++;
-      const r=months.get(String(v.date).slice(0,7));
-      for(const k of['m','add','hib','every']){T[k]+=x[k];if(r)r[k]+=x[k];}
-      if(x.add){T.nLo++;if(r)r.nLo++;}if(x.hib){T.nHb++;if(r)r.nHb++;}if(r)r.n++;
+      const m=moveOf(v,CA);if(!m)continue;
+      const r=months.get(String(v.date).slice(0,7)),k=m>0?'inn':'out',n=m>0?'nIn':'nOut';
+      T[k]+=m;T.net+=m;T[n]++;if(r){r[k]+=m;r.net+=m;r[n]++;}
     }
-    const diff=T.m-(end-start);
-    return{S,E,from,ca,lo,hb,start,end,T,months:[...months.values()],diff,ok:Math.abs(diff)<1,empty:!Math.round(start)&&!Math.round(end)&&!vsIn};
+    const diff=T.net-(end-start);
+    return{S,E,from,ca,start,end,T,months:[...months.values()],diff,ok:Math.abs(diff)<1,empty:!Math.round(start)&&!Math.round(end)&&!T.nIn&&!T.nOut};
   }
 
   /* ── The page ── */
@@ -159,30 +132,29 @@
   const nameOf=c=>{const a=accounts()[c];return a?`${c} ${a.name||''}`.trim():c;};
   function chipsHTML(d){return`<div class="cf-chips">${B.pickChip('cf-start',`Start: ${D.dayLabel(d.S)}`)}${B.pickChip('cf-end',`End: ${D.dayLabel(d.E)}`)}</div>`;}
   function sumHTML(d){
-    const{S,E,T,ca,from}=d,per=from?D.rangeLabel(from,E):D.dLong(E),cls=Math.round(T.every)<0?'bk-bad':Math.round(T.every)>0?'bk-good':'';
+    const{S,E,T,ca,from}=d,per=from?D.rangeLabel(from,E):D.dLong(E),cls=Math.round(T.net)<0?'bk-bad':Math.round(T.net)>0?'bk-good':'';
     const row=(k,label,sub,v,codes,f,t,o)=>`<tr data-c="${k}"${o&&o.tr?` class="${o.tr}"`:''}><td><div class="merchant-name">${escH(label)}</div>${sub?`<div class="merchant-sub">${escH(sub)}</div>`:''}</td>${B.figureCell(v,codes,f,t,label.replace(/^[−+=] /,''),o)}</tr>`;
     return`<section class="card span-12" id="cfSumCard">${cardHead('wallet',`${escH(D.dLong(S))} → ${escH(D.dLong(E))}`,`Current assets: ${plural(ca.codes.length,'account')}`,chipsHTML(d))}
       <div class="table-wrap"><table class="data cf-calc" id="cfSum"><tbody>
         ${row('start','Current assets at the start',D.dLong(S),d.start,ca.codes,'',S)}
-        ${row('end','Current assets at the end',D.dLong(E),d.end,ca.codes,'',E)}
-        ${row('chg','= Change in current assets',per,T.m,ca.codes,from,E,{tr:'bk-tot'})}
-        ${row('lo','+ Left-out accounts added back',d.lo.length?`${plural(T.nLo,'journal')} · the accounts you left out`:'No accounts left out yet',T.add,d.lo,from,E)}
-        ${row('hib','− Hibah received taken off',d.hb.length?`${plural(T.nHb,'journal')} · equity accounts named Hibah`:'No equity account named Hibah',T.hib,d.hb,from,E)}
-        <tr class="bk-grand" data-c="every"><td class="${cls}">= Everyday net cash flow</td><td class="num ${cls}" data-raw="${Math.round(T.every)}">${money(T.every)}</td></tr>
-      </tbody><tfoot><tr class="bk-grand" id="cfCheck" data-ok="${d.ok?1:0}"><td>Check: journals = change in balances</td>${B.checkCell(d.diff)}</tr></tfoot></table></div>
+        ${row('inn','+ Money in',`${plural(T.nIn,'journal')} · ${per}`,T.inn,ca.codes,from,E)}
+        ${row('out','− Money out',`${plural(T.nOut,'journal')} · ${per}`,T.out,ca.codes,from,E)}
+        ${row('end','Current assets at the end',D.dLong(E),d.end,ca.codes,'',E,{tr:'bk-tot'})}
+        <tr class="bk-grand" data-c="net"><td class="${cls}">= Net cash flow</td><td class="num ${cls}" data-raw="${Math.round(T.net)}">${money(T.net)}</td></tr>
+      </tbody><tfoot><tr class="bk-grand" id="cfCheck" data-ok="${d.ok?1:0}"><td>Check: money in + money out = change in balances</td>${B.checkCell(d.diff)}</tr></tfoot></table></div>
       ${d.empty?`<p class="cf-zero" id="cfZero">None of the ${plural(ca.codes.length,'account')} counted as current assets has any money or posted journal in this period. Check the list under <b>Counted as current assets</b>, or pick other dates.</p>`:''}
-      <p class="help cf-note">A left-out cost paid by card counts when the card is paid, not when it was spent. Hibah = equity accounts named, or grouped under, "Hibah".</p></section>`;
+      <p class="help cf-note">Money moved between two of your current-asset accounts counts as neither in nor out. A card purchase counts when the card is paid.</p></section>`;
   }
   function monthsHTML(d){
-    const{ca,lo,hb,T}=d;
+    const{ca,T}=d;
     if(!d.months.length)return'';
-    const cell=(v,codes,f,t,label,k)=>`<td class="num${k==='every'?'':' hide-sm'}" data-k="${k}" data-raw="${Math.round(v)}">${B.figureHTML(v,codes,f,t,label)}</td>`;
-    const rows=d.months.map(r=>`<tr data-m="${r.ym}"><td>${escH(monthLabel(r.ym))}<div class="merchant-sub only-sm">Change ${money(r.m)}${r.add?` · added back ${money(r.add)}`:''}${r.hib?` · Hibah ${money(r.hib)}`:''}</div></td>
-      ${cell(r.m,ca.codes,r.from,r.to,'Current assets','m')}${cell(r.add,lo,r.from,r.to,'Left-out accounts','add')}${cell(r.hib,hb,r.from,r.to,'Hibah','hib')}
-      <td class="num${Math.round(r.every)<0?' bk-bad':''}" data-k="every" data-raw="${Math.round(r.every)}">${money(r.every)}</td></tr>`).join('');
-    const tot=`<tr class="bk-grand" id="cfMonthsTot"><td>Total</td>${['m','add','hib'].map(k=>`<td class="num hide-sm" data-k="${k}" data-raw="${Math.round(T[k])}">${money(T[k])}</td>`).join('')}<td class="num" data-k="every" data-raw="${Math.round(T.every)}">${money(T.every)}</td></tr>`;
-    return`<section class="card flush span-12" id="cfMonthCard">${cardHead('calendar','By month','Change in current assets, what is added back and taken off, and the everyday net')}
-      <div class="table-wrap"><table class="data" id="cfMonths"><thead><tr><th scope="col">Month</th><th scope="col" class="num hide-sm">Change</th><th scope="col" class="num hide-sm">Left out, added back</th><th scope="col" class="num hide-sm">Hibah, taken off</th><th scope="col" class="num">Everyday net</th></tr></thead>
+    const cell=(v,f,t,label,k)=>`<td class="num${k==='net'?'':' hide-sm'}" data-k="${k}" data-raw="${Math.round(v)}">${B.figureHTML(v,ca.codes,f,t,label)}</td>`;
+    const rows=d.months.map(r=>`<tr data-m="${r.ym}"><td>${escH(monthLabel(r.ym))}<div class="merchant-sub only-sm">In ${money(r.inn)} · out ${money(r.out)}</div></td>
+      ${cell(r.inn,r.from,r.to,'Money in','inn')}${cell(r.out,r.from,r.to,'Money out','out')}
+      <td class="num${Math.round(r.net)<0?' bk-bad':''}" data-k="net" data-raw="${Math.round(r.net)}">${B.figureHTML(r.net,ca.codes,r.from,r.to,'Net cash flow')}</td></tr>`).join('');
+    const tot=`<tr class="bk-grand" id="cfMonthsTot"><td>Total</td>${['inn','out'].map(k=>`<td class="num hide-sm" data-k="${k}" data-raw="${Math.round(T[k])}">${money(T[k])}</td>`).join('')}<td class="num" data-k="net" data-raw="${Math.round(T.net)}">${money(T.net)}</td></tr>`;
+    return`<section class="card flush span-12" id="cfMonthCard">${cardHead('calendar','By month','Money in, money out and the net cash flow of your current assets')}
+      <div class="table-wrap"><table class="data" id="cfMonths"><thead><tr><th scope="col">Month</th><th scope="col" class="num hide-sm">Money in</th><th scope="col" class="num hide-sm">Money out</th><th scope="col" class="num">Net</th></tr></thead>
       <tbody>${rows}</tbody><tfoot>${tot}</tfoot></table></div>${B.STMT_HELP.replace('Click a column header to change its dates. ','')}</section>`;
   }
   const HOW={group:h=>`Found under the group “${h.name}”`,type:()=>'Found by their account type (cash and bank, receivables, inventory, other current assets)',code:h=>`Found under the group ${h.code} ${h.name}`};
@@ -193,39 +165,13 @@
       :'<p class="muted" id="cfCurList" style="margin:0 0 4px">No accounts counted yet.</p>';
     return`<section class="card span-12" id="cfCurCard">${cardHead('landmark','Counted as current assets',`${plural(ca.codes.length,'account')} · ${escH(how)}${yours?' · '+escH(yours):''}`,`<button type="button" class="btn btn-secondary btn-sm" data-cf="current" id="cfCurBtn">Change</button>`)}${list}</section>`;
   }
-  function leaveHTML(d){
-    const list=d.lo.length?`<div class="cf-lo" id="cfLeaveList">${d.lo.map(c=>`<span class="badge">${escH(nameOf(c))}</span>`).join('')}</div>`
-      :'<p class="muted" id="cfLeaveList" style="margin:0 0 4px">Nothing left out yet. Tick the accounts of big one-off costs, such as a house or an event, to keep them out of the everyday figure.</p>';
-    return`<section class="card span-12" id="cfLeaveCard">${cardHead('list-tree','Left out of the everyday cash flow',d.lo.length?plural(d.lo.length,'account'):'',`<button type="button" class="btn btn-secondary btn-sm" data-cf="leave" id="cfLeaveBtn">${d.lo.length?'Change':'Choose accounts'}</button>`)}${list}</section>`;
-  }
   function cfView(){
     const actions=`<button class="btn btn-secondary btn-sm" data-cf="xl" id="cfXL">${ic('download','s16')}Download Excel</button>${hideBtn()}`;
-    const desc='How much your current assets grew or shrank, without the accounts you left out and without Hibah received. From posted journals.';
+    const desc='How much money came into and went out of your current assets. From posted journals.';
     const d=cfData();
     if(!d)return{desc,actions,body:`<div class="card">${emptyHTML('triangle-alert','Pick a valid date')}</div>`};
     if(d.none)return{desc,actions:hideBtn(),body:`<div class="card" id="cfNone">${emptyHTML('triangle-alert','No current-asset accounts found')}<p class="muted" style="text-align:center;margin:0 0 12px">The app looks for a group named “Current assets” in your chart, or for accounts of a cash, bank, receivable or other current-asset type. Choose the accounts yourself:</p><p style="text-align:center;margin:0"><button type="button" class="btn btn-primary btn-sm" data-cf="current" id="cfCurBtn">Choose accounts</button></p></div>`};
-    return{desc,actions,body:`<div class="grid">${sumHTML(d)}${monthsHTML(d)}${currentHTML(d.ca)}${leaveHTML(d)}</div>`};
-  }
-
-  /* ── Left-out accounts: a tick-box sheet (any postable account outside current assets) ── */
-  const KINDS=[['expense','Expenses'],['asset','Other assets'],['liability','Liabilities'],['equity','Equity'],['income','Income']];
-  function leaveSheet(){
-    const ca=new Set(currentAssets().codes),on=new Set(leaveRec().ids.map(String)),acc=Object.values(accounts()).filter(a=>a&&postable(a)&&!a.archivedAt&&!ca.has(String(a.id)));
-    const body=KINDS.map(([k,l])=>{const xs=acc.filter(a=>a.kind===k).sort((p,q)=>cmpCode(p.id,q.id));if(!xs.length)return'';
-      return`<div class="cf-kind" data-kind="${k}">${l}</div>`+xs.map(a=>`<label class="cf-opt" data-kind="${k}" data-q="${escH(`${a.id} ${a.name||''}`.toLowerCase())}"><input type="checkbox" class="cf-box" data-acc="${escH(String(a.id))}"${on.has(String(a.id))?' checked':''}><span><span class="bk-code">${escH(String(a.id))}</span>${escH(a.name||'')}</span></label>`).join('');}).join('');
-    const s=openSheet({title:'Leave out of the everyday cash flow',body:`<p class="muted" style="margin:0 0 12px">Money that leaves your current assets for a ticked account is added back, so the everyday figure leaves it out. Your book does not change.</p>
-      <input class="input" id="cfLeaveQ" type="search" placeholder="Search accounts" aria-label="Search accounts" autocomplete="off" style="width:100%;margin-bottom:8px">
-      <div id="cfLeaveOpts">${body||'<p class="muted">No other accounts in your chart.</p>'}</div>`,
-      foot:`<button class="btn btn-secondary" onclick="closeTopSheet(true)">Cancel</button><button class="btn btn-primary" id="cfLeaveSave">Save</button>`,onEnter:()=>save()});
-    function save(){
-      const ids=[...s.sheet.querySelectorAll('.cf-box')].filter(b=>b.checked).map(b=>b.dataset.acc);
-      s.close(true);setLeaveOut(ids);toast(ids.length?`${plural(ids.length,'account')} left out of the cash flow`:'Nothing left out of the cash flow');renderAll();
-    }
-    s.sheet.querySelector('#cfLeaveSave').onclick=save;
-    const q=s.sheet.querySelector('#cfLeaveQ');
-    q.oninput=()=>{const t=q.value.trim().toLowerCase(),seen=new Set();
-      for(const o of s.sheet.querySelectorAll('.cf-opt')){const hit=!t||o.dataset.q.includes(t);o.hidden=!hit;if(hit)seen.add(o.dataset.kind);}
-      for(const k of s.sheet.querySelectorAll('.cf-kind'))k.hidden=!seen.has(k.dataset.kind);};
+    return{desc,actions,body:`<div class="grid">${sumHTML(d)}${monthsHTML(d)}${currentHTML(d.ca)}</div>`};
   }
 
   /* ── Current assets: a tick-box sheet of every postable asset account ── */
@@ -245,19 +191,18 @@
     q.oninput=()=>{const t=q.value.trim().toLowerCase();for(const o of s.sheet.querySelectorAll('.cf-opt'))o.hidden=!!t&&!o.dataset.q.includes(t);};
   }
 
-  /* ── Excel: the summary, the months, the left-out accounts ── */
+  /* ── Excel: the summary, the months, the counted accounts ── */
   function xlCF(){
     const d=cfData();if(!d||d.none)return false;const{S,E,T}=d,one=(label,v,s)=>({v:['',label,v],s});
-    const rows=[{v:['SUMMARY'],s:'sec'},one(`Current assets at the start (${D.dLong(S)})`,d.start),one(`Current assets at the end (${D.dLong(E)})`,d.end),
-      one('= Change in current assets',T.m,'tot'),one('+ Left-out accounts added back',T.add),one('− Hibah received taken off',T.hib),one('= Everyday net cash flow',T.every,'grand'),
-      one('Check: journals = change in balances',d.diff),{v:[]},
-      {v:['BY MONTH'],s:'sec'},{v:['','Month','Change','Left out, added back','Hibah, taken off','Everyday net'],s:'tot'},
-      ...d.months.map(r=>({v:['',monthLabel(r.ym),r.m,r.add,r.hib,r.every]})),{v:['','Total',T.m,T.add,T.hib,T.every],s:'grand'},{v:[]},
-      {v:['LEFT OUT'],s:'sec'},...(d.lo.length?d.lo.map(c=>({v:[c,(accounts()[c]||{}).name||'']})):[{v:['','None']}]),
-      {v:[]},{v:['CURRENT ASSETS'],s:'sec'},...d.ca.codes.map(c=>({v:[c,(accounts()[c]||{}).name||'']}))];
-    return B.xlReport({file:`cash-flow-${S}_${E}.xlsx`,sheet:'Cash flow',numCols:[3,4,5,6],
+    const rows=[{v:['SUMMARY'],s:'sec'},one(`Current assets at the start (${D.dLong(S)})`,d.start),one(`+ Money in (${plural(T.nIn,'journal')})`,T.inn),one(`− Money out (${plural(T.nOut,'journal')})`,T.out),
+      one(`Current assets at the end (${D.dLong(E)})`,d.end,'tot'),one('= Net cash flow',T.net,'grand'),
+      one('Check: money in + money out = change in balances',d.diff),{v:[]},
+      {v:['BY MONTH'],s:'sec'},{v:['','Month','Money in','Money out','Net'],s:'tot'},
+      ...d.months.map(r=>({v:['',monthLabel(r.ym),r.inn,r.out,r.net]})),{v:['','Total',T.inn,T.out,T.net],s:'grand'},{v:[]},
+      {v:['CURRENT ASSETS'],s:'sec'},...d.ca.codes.map(c=>({v:[c,(accounts()[c]||{}).name||'']}))];
+    return B.xlReport({file:`cash-flow-${S}_${E}.xlsx`,sheet:'Cash flow',numCols:[3,4,5],
       title:`Cash flow · ${D.dLong(S)} → ${D.dLong(E)}`,sub:`Amounts in Rp · current assets = ${plural(d.ca.codes.length,'account')} (listed below) · posted journals from the day after the start to the end`,
-      head:['Code','Description','Amount','','',''],widths:[12,52,20,20,20,20],rows});
+      head:['Code','Description','Amount','',''],widths:[12,52,20,20,20],rows});
   }
 
   /* ── Pickers (any day) ── */
@@ -273,11 +218,10 @@
   const onTab=()=>ACTIVE_TAB==='bs'&&typeof pageView==='function'&&pageView('bs')==='cf';
   document.addEventListener('click',e=>{
     const el=e.target.closest&&e.target.closest('[data-cf]');if(!el||el.disabled||!onTab()||!B.bookReady())return;
-    if(el.dataset.cf==='leave')leaveSheet();
-    else if(el.dataset.cf==='current')currentSheet();
+    if(el.dataset.cf==='current')currentSheet();
     else if(el.dataset.cf==='xl'){el.disabled=true;Promise.resolve(xlCF()).finally(()=>{el.disabled=false;});}
   });
 
   // For js/books.js (the tab) and tests. No personal data.
-  window.ETCashflow=Object.freeze({view:cfView,data:cfData,dates:cfDates,currentAssets,foundCA,split,setLeaveOut,leaveSheet,setCurrent,currentSheet});
+  window.ETCashflow=Object.freeze({view:cfView,data:cfData,dates:cfDates,currentAssets,foundCA,moveOf,setCurrent,currentSheet});
 })();

@@ -1621,8 +1621,10 @@ tab (Journals, Balance sheet).
   Cash flow**. Reported CALS (§11.10e/f) and Cash flow each keep their own description and Download
   Excel. A tab whose module did not load is not shown.
 
-**Cash flow tab** (key `cf`). Question: *"How much did my current assets grow or shrink, leaving out
-the one-off accounts I picked and the Hibah I received?"*
+**Cash flow tab** (key `cf`). Question: *"How much money came into and went out of my current
+assets?"* (Owner, 2026-12-15: current assets only for now; the left-out accounts and the Hibah rule
+are off this tab. Separate cash flows, named groups of accounts kept apart from the everyday figure,
+are the next step.)
 - Current assets (fixed 2026-12-15): the app finds them, the owner can change them.
   1. The postable accounts under the top-most asset header named "Current assets" (also "Aset
      lancar", "Aktiva lancar", "Harta lancar"; a header such as "Aktiva lancar lainnya" only when no
@@ -1635,27 +1637,23 @@ the one-off accounts I picked and the Hibah I received?"*
   "No current-asset accounts found" with a Choose accounts button.
 - Dates: Start and End chips in the summary card head (pickers `cf-start` / `cf-end`), default 31
   Dec of last year → today, kept for the session. Period = start + 1 day → end; posted journals only.
-- **Summary card:** Current assets at the start · at the end · **= Change in current assets** ·
-  **+ Left-out accounts added back** · **− Hibah received taken off** · **= Everyday net cash flow**
-  (`bk-grand`, `--good` / `--bad`), then the check row "journals = change in balances" (0 ✓). Each
-  figure opens the accounts behind it in Entries › General ledger for its dates. Note line: a
-  left-out cost paid by card counts when the card is paid, not when it was spent.
-- **By month** table (flush card): Month · Change · Left out, added back · Hibah, taken off ·
-  Everyday net, with a Total row. On phones only Everyday net stays as a column; the rest is a
-  sub-line under the month.
+- **Summary card:** Current assets at the start · **+ Money in** (journals that raised current
+  assets) · **− Money out** (journals that lowered them) · Current assets at the end (`bk-tot`) ·
+  **= Net cash flow** (`bk-grand`, `--good` / `--bad`), then the check row "money in + money out =
+  change in balances" (0 ✓). Each figure opens the current assets in Entries › General ledger for its
+  dates. Note line: a move between two current-asset accounts is neither in nor out; a card purchase
+  counts when the card is paid.
+- **By month** table (flush card): Month · Money in · Money out · Net, with a Total row. On phones
+  only Net stays as a column; in and out are a sub-line under the month.
 - **Counted as current assets** card (after By month): every counted account as a badge; the
   subtitle says how many, how they were found and what the owner changed; button Change opens a
   tick-box sheet of every postable asset account (the app's ones marked "found by the app"), with
   a search box and "Use the app's choice". When the counted accounts hold no money and have no
   journal in the period, the summary card says so in one line instead of showing bare zeros.
-- **Left out of the everyday cash flow** card: the ticked accounts as badges (code and name), button
-  Choose accounts / Change. The sheet lists every postable account outside current assets, grouped
-  Expenses · Other assets · Liabilities · Equity · Income, with a search box; Save writes the private
-  setting and redraws. Nothing in the book changes.
-- Per posted journal: m = its net movement in current assets. Money that left current assets for a
-  left-out account is added back (up to what went there); money that came back from one is taken
-  off. Hibah credited in the same journal as money coming in is taken off (up to that money).
-- Excel `cash-flow-<start>_<end>.xlsx`: summary, months, left-out accounts, current assets.
+- Per posted journal: m = its net movement in current assets; m > 0 is money in, m < 0 money out.
+- The left-out ticks saved on 2026-12-14 (`STATE.cfLeaveOut`) stay in the owner's state, unused, for
+  the separate cash flows.
+- Excel `cash-flow-<start>_<end>.xlsx`: summary, months, the counted current assets.
 
 ### 11.10c Move to the ERP chart (2026-11-11)
 

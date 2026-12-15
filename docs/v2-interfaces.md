@@ -92,7 +92,7 @@ imported by an older app version gains the new fields only when the next (newer)
 | `STATE.cardMap` | C | `{[emailBank]: statementAccountId \| ''}` — which statement account a bank's email alerts are checked against. Needed when a bank has several cards (or to link a bank whose name doesn't match); `''` = not linked. Unset = automatic by name |
 | `STATE.budgets` | D | `{[category]: {monthly: number, since: 'YYYY-MM', at}}` |
 | `STATE.goals` | D | `[{id, name, kind: 'networth'\|'liquid'\|'saving'\|'account', target, by: 'YYYY-MM', accounts?: [code], since: 'YYYY-MM', at}]`. `since` = the month the goal was created; set once and kept on every edit (`at` changes on every edit, so it can't date the goal). A `saving` goal counts net-worth change from the end of the month before `since`. Older goals without `since` fall back to `at`'s month |
-| `STATE.cfLeaveOut` | Cash flow (`js/cashflow.js`, 2026-12-14) | `{ids: [account codes], at}`: the accounts the owner leaves out of the everyday cash flow (big one-off costs). Private: only in the state, never in code |
+| `STATE.cfLeaveOut` | Cash flow (`js/cashflow.js`, 2026-12-14) | `{ids: [account codes], at}`: the accounts the owner ticked on 2026-12-14 to leave out of the everyday cash flow (big one-off costs). Since 2026-12-15 not used by the tab; kept for the separate cash flows planned next. Private: only in the state, never in code |
 | `STATE.cfCurrent` | Cash flow (`js/cashflow.js`, 2026-12-15) | `{add: [account codes], drop: [account codes], at}`: the owner's changes to the accounts the app counts as current assets (counted = found ∪ add − drop). Private: only in the state, never in code |
 | `STATE.calsBH` | Reported CALS (`js/cals.js`) | `{[year 'YYYY']: {amount: whole rupiah, at}}`: the owner's Biaya Hidup (living costs) per calendar year, typed on the Reported CALS page. Clearing a year writes the tombstone `{deleted: true, at}`. Private: only in the state (Drive appData), never in code |
 
@@ -488,16 +488,16 @@ pieces above and `ledgerLib.bs` / `ledgerLib.pl`; its own CSS is scoped `cl-`; i
   header whose `type` is a current one (Cash/Bank, Accounts Receivable, Inventory, Prepaid Tax / Other CA,
   Other Current Asset, Indonesian names); else how = `type`: every postable asset account of a current
   type; else how = `code`: under the header 1100. `currentAssets()` = (found ∪ `STATE.cfCurrent.add`) −
-  `drop`, postable asset accounts only. None → the `#cfNone` state with a Choose accounts button. Left out = `STATE.cfLeaveOut.ids`
-  that are in the chart and not current assets. Hibah = postable equity accounts with `ETCals.isHibah`.
+  `drop`, postable asset accounts only. None → the `#cfNone` state with a Choose accounts button.
+  Since 2026-12-15 the tab is current assets only: no left-out accounts and no Hibah rule (owner: separate
+  cash flows come later).
 - Dates: pickers `cf-start` / `cf-end` (`ETBooks.registerPicker`), default 31 Dec of last year → today; period
   start + 1 → end; posted journals only.
-- Per posted journal in the period (`split`): m = Σ current-asset lines (debit +); o = Σ left-out lines;
-  h = −Σ Hibah lines. add = min(−m, o) when m < 0 < o; −min(m, −o) when o < 0 < m; else 0. m′ = m + add.
-  hib = min(m′, h) when both > 0; −min(−m′, −h) when both < 0; else 0. everyday = m′ − hib.
-- Check: Σ m = `bs(end)` − `bs(start)` over the current assets (|diff| < 1 → ✓).
-- `window.ETCashflow` = `{view(), data(), dates(), currentAssets(), foundCA(), split(voucher, CA, LO, HB), setLeaveOut(ids), leaveSheet(), setCurrent(ids), currentSheet()}`;
+- Per posted journal in the period (`moveOf`): m = Σ current-asset lines (debit +). m > 0 → money in, m < 0 →
+  money out (kept negative); net = in + out. A move between two current-asset accounts nets to 0.
+- Check: net = `bs(end)` − `bs(start)` over the current assets (|diff| < 1 → ✓).
+- `window.ETCashflow` = `{view(), data(), dates(), currentAssets(), foundCA(), moveOf(voucher, CA), setCurrent(ids), currentSheet()}`;
   `currentAssets()` → `{head, how, found, codes, add, drop}`;
-  `data()` → `{S, E, from, ca, lo, hb, start, end, T: {m, add, hib, every, nLo, nHb}, months: [{ym, from, to, m, add, hib, every}], diff, ok, empty}`
+  `data()` → `{S, E, from, ca, start, end, T: {inn, out, net, nIn, nOut}, months: [{ym, from, to, inn, out, net, nIn, nOut}], diff, ok, empty}`
   (`empty`: no money at the start or end and no journal moved the counted accounts).
 - Excel: `cash-flow-<start>_<end>.xlsx`.
