@@ -1623,9 +1623,16 @@ tab (Journals, Balance sheet).
 
 **Cash flow tab** (key `cf`). Question: *"How much did my current assets grow or shrink, leaving out
 the one-off accounts I picked and the Hibah I received?"*
-- Current assets = the postable accounts under the asset header named "Current assets" (also "Aset
-  lancar", "Aktiva lancar", "Harta lancar"; else the header with code 1100). None → empty state
-  "No Current assets group in your chart" with how to fix it.
+- Current assets (fixed 2026-12-15): the app finds them, the owner can change them.
+  1. The postable accounts under the top-most asset header named "Current assets" (also "Aset
+     lancar", "Aktiva lancar", "Harta lancar"; a header such as "Aktiva lancar lainnya" only when no
+     other matches), plus any asset account outside every asset header whose account type is a
+     current one (cash and bank, receivables, inventory, other current assets).
+  2. No such header (an Accurate chart not yet moved to the ERP chart): every asset account of a
+     current type.
+  3. Neither: the accounts under the header coded 1100.
+  The owner's changes on top: counted = (found + added) − taken out. None at all → empty state
+  "No current-asset accounts found" with a Choose accounts button.
 - Dates: Start and End chips in the summary card head (pickers `cf-start` / `cf-end`), default 31
   Dec of last year → today, kept for the session. Period = start + 1 day → end; posted journals only.
 - **Summary card:** Current assets at the start · at the end · **= Change in current assets** ·
@@ -1636,6 +1643,11 @@ the one-off accounts I picked and the Hibah I received?"*
 - **By month** table (flush card): Month · Change · Left out, added back · Hibah, taken off ·
   Everyday net, with a Total row. On phones only Everyday net stays as a column; the rest is a
   sub-line under the month.
+- **Counted as current assets** card (after By month): every counted account as a badge; the
+  subtitle says how many, how they were found and what the owner changed; button Change opens a
+  tick-box sheet of every postable asset account (the app's ones marked "found by the app"), with
+  a search box and "Use the app's choice". When the counted accounts hold no money and have no
+  journal in the period, the summary card says so in one line instead of showing bare zeros.
 - **Left out of the everyday cash flow** card: the ticked accounts as badges (code and name), button
   Choose accounts / Change. The sheet lists every postable account outside current assets, grouped
   Expenses · Other assets · Liabilities · Equity · Income, with a search box; Save writes the private

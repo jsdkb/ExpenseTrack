@@ -93,9 +93,10 @@ imported by an older app version gains the new fields only when the next (newer)
 | `STATE.budgets` | D | `{[category]: {monthly: number, since: 'YYYY-MM', at}}` |
 | `STATE.goals` | D | `[{id, name, kind: 'networth'\|'liquid'\|'saving'\|'account', target, by: 'YYYY-MM', accounts?: [code], since: 'YYYY-MM', at}]`. `since` = the month the goal was created; set once and kept on every edit (`at` changes on every edit, so it can't date the goal). A `saving` goal counts net-worth change from the end of the month before `since`. Older goals without `since` fall back to `at`'s month |
 | `STATE.cfLeaveOut` | Cash flow (`js/cashflow.js`, 2026-12-14) | `{ids: [account codes], at}`: the accounts the owner leaves out of the everyday cash flow (big one-off costs). Private: only in the state, never in code |
+| `STATE.cfCurrent` | Cash flow (`js/cashflow.js`, 2026-12-15) | `{add: [account codes], drop: [account codes], at}`: the owner's changes to the accounts the app counts as current assets (counted = found ∪ add − drop). Private: only in the state, never in code |
 | `STATE.calsBH` | Reported CALS (`js/cals.js`) | `{[year 'YYYY']: {amount: whole rupiah, at}}`: the owner's Biaya Hidup (living costs) per calendar year, typed on the Reported CALS page. Clearing a year writes the tombstone `{deleted: true, at}`. Private: only in the state (Drive appData), never in code |
 
-Defaults (`defaultState()`): `booksMeta: null, stmtFix: {}, cardMap: {}, budgets: {}, goals: [], calsBH: {}, cfLeaveOut: {ids: [], at: ''}`.
+Defaults (`defaultState()`): `booksMeta: null, stmtFix: {}, cardMap: {}, budgets: {}, goals: [], calsBH: {}, cfLeaveOut: {ids: [], at: ''}, cfCurrent: {add: [], drop: [], at: ''}`.
 Create `stmtFix.match` / `.added` / `.review` on first write.
 
 Merge rule for new keys (`mergeStates`, when two devices saved at once):
@@ -105,7 +106,7 @@ Merge rule for new keys (`mergeStates`, when two devices saved at once):
 - `cardMap`: per bank. Values are plain ids without `at`, so this device's choice wins per bank
   (same as `monthEndCfg.stmtMap`).
 - `calsBH`: per year (`newerByKey`, like `budgets`).
-- `cfLeaveOut`: one setting; the side with the newer `at` wins whole (a tie keeps this device's).
+- `cfLeaveOut`, `cfCurrent`: one setting each; the side with the newer `at` wins whole (a tie keeps this device's).
 - `budgets`: per category. `goals`: per `id`, this device's order first, then goals only the
   other device has.
 - Removing something: write a dated tombstone instead of deleting the key — `{deleted: true, at}`
@@ -481,8 +482,13 @@ pieces above and `ledgerLib.bs` / `ledgerLib.pl`; its own CSS is scoped `cl-`; i
 - Excel: `reported-cals-<start>_<end>.xlsx`, the table, then the calculation and the breakdown.
 
 **Cash flow** (`js/cashflow.js`, 2026-12-14, UX §11.10g; tab key `cf` of Financial statements; loaded after js/cals.js):
-- Current assets = postable asset accounts under the asset header named "Current assets" / "Aset
-  lancar" / "Aktiva lancar" / "Harta lancar" (else the header with code 1100). Left out = `STATE.cfLeaveOut.ids`
+- Current assets (`foundCA()`, fixed 2026-12-15): how = `group`: postable asset accounts under the top-most
+  asset header named "Current assets" / "Aset lancar" / "Aktiva lancar" / "Harta lancar" (a name with
+  "other"/"lain"/"lainnya" only when no other matches), plus postable asset accounts outside every asset
+  header whose `type` is a current one (Cash/Bank, Accounts Receivable, Inventory, Prepaid Tax / Other CA,
+  Other Current Asset, Indonesian names); else how = `type`: every postable asset account of a current
+  type; else how = `code`: under the header 1100. `currentAssets()` = (found ∪ `STATE.cfCurrent.add`) −
+  `drop`, postable asset accounts only. None → the `#cfNone` state with a Choose accounts button. Left out = `STATE.cfLeaveOut.ids`
   that are in the chart and not current assets. Hibah = postable equity accounts with `ETCals.isHibah`.
 - Dates: pickers `cf-start` / `cf-end` (`ETBooks.registerPicker`), default 31 Dec of last year → today; period
   start + 1 → end; posted journals only.
@@ -490,6 +496,8 @@ pieces above and `ledgerLib.bs` / `ledgerLib.pl`; its own CSS is scoped `cl-`; i
   h = −Σ Hibah lines. add = min(−m, o) when m < 0 < o; −min(m, −o) when o < 0 < m; else 0. m′ = m + add.
   hib = min(m′, h) when both > 0; −min(−m′, −h) when both < 0; else 0. everyday = m′ − hib.
 - Check: Σ m = `bs(end)` − `bs(start)` over the current assets (|diff| < 1 → ✓).
-- `window.ETCashflow` = `{view(), data(), dates(), currentAssets(), split(voucher, CA, LO, HB), setLeaveOut(ids), leaveSheet()}`;
-  `data()` → `{S, E, from, ca: {head, codes}, lo, hb, start, end, T: {m, add, hib, every, nLo, nHb}, months: [{ym, from, to, m, add, hib, every}], diff, ok}`.
+- `window.ETCashflow` = `{view(), data(), dates(), currentAssets(), foundCA(), split(voucher, CA, LO, HB), setLeaveOut(ids), leaveSheet(), setCurrent(ids), currentSheet()}`;
+  `currentAssets()` → `{head, how, found, codes, add, drop}`;
+  `data()` → `{S, E, from, ca, lo, hb, start, end, T: {m, add, hib, every, nLo, nHb}, months: [{ym, from, to, m, add, hib, every}], diff, ok, empty}`
+  (`empty`: no money at the start or end and no journal moved the counted accounts).
 - Excel: `cash-flow-<start>_<end>.xlsx`.
