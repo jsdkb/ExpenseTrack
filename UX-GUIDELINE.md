@@ -1722,6 +1722,17 @@ Home                                       [Book | Market]  [hide]
   holdings without a market value show `Book only`; the method footnote (§9.3a).
 - **SPT pack:** year picker in the header; year-end assets and liabilities (the "Reported" ticks),
   receivables with age, currency exposure; statement-table rules (§8.8); Excel export.
+- **SPT pack › Last filed SPT** (2026-12-21, `js/sptfiled.js`): the asset list the owner actually filed for
+  the picked tax year. Four KPIs (filed total · book harta at that year end with filed − book · book
+  harta now with the change since filing · "To look at" = book accounts not in the SPT + filed rows not
+  linked), then one comparison table per account (Filed in SPT · Book Dec · Filed − book · Book now ·
+  Since filing; a zero difference shows a green "Matches" badge) with two group rows, "Filed rows with
+  no account in your book" and "In your book, not in the filed SPT", and a Total harta row. Below it the
+  Filed rows card: one row per filed line with a picker to link it to a book account, Edit and Remove;
+  a row with the same amount as an earlier one gets a warn badge "Same amount as row N" (often the
+  same money listed twice). Import Excel (confirm sheet with rows, total and links; replaces that year's
+  list) and Template / Download list in the card head; the SPT Excel gains About, Filed SPT and Filed vs
+  book sheets when a list exists. Empty state: "No filed SPT for tax year N yet" with the steps.
 
 ### 11.13 Ask Claude — the assistant (v5, 2026-11-12)
 

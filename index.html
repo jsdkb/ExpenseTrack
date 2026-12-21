@@ -1264,7 +1264,10 @@ function defaultState(){
     cfLeaveOut: { ids: [], at: '' },
     // Cash flow: the owner's changes to which accounts count as current assets, on top of the ones the
     // app finds itself: {add: [codes], drop: [codes], at}. Private: never in code.
-    cfCurrent: { add: [], drop: [], at: '' }
+    cfCurrent: { add: [], drop: [], at: '' },
+    // SPT pack (js/sptfiled.js, docs/v2-interfaces.md §3): the asset list of the tax return the owner filed,
+    // per tax year, {year: {rows, at, file?}}; a removed year is a dated {deleted:true, at}. Private: never in code.
+    sptFiled: {}
   };
 }
 
@@ -1491,6 +1494,7 @@ function mergeStates(remote, local){
   merged.catAccounts = newerByKey(remote.catAccounts, local.catAccounts);
   merged.budgets = newerByKey(remote.budgets, local.budgets);
   merged.calsBH = newerByKey(remote.calsBH, local.calsBH);   // Reported CALS: per year, the newer `at` wins; a cleared year is a dated {deleted:true}
+  merged.sptFiled = newerByKey(remote.sptFiled, local.sptFiled);   // filed SPT list: per tax year, the newer `at` wins (the whole year's list)
   // Cash flow's left-out accounts (kept for the separate cash flows) and its current-asset changes: one setting each, the newer `at` wins (a tie keeps this device's).
   merged.cfLeaveOut = (entryAt(local.cfLeaveOut) >= entryAt(remote.cfLeaveOut) ? local.cfLeaveOut : remote.cfLeaveOut) || { ids: [], at: '' };
   merged.cfCurrent = (entryAt(local.cfCurrent) >= entryAt(remote.cfCurrent) ? local.cfCurrent : remote.cfCurrent) || { add: [], drop: [], at: '' };
@@ -6449,6 +6453,7 @@ window.addEventListener('load', initAuth);
 <script src="js/statements.js"></script>
 <script src="js/checks.js"></script>
 <script src="js/extras.js"></script>
+<script src="js/sptfiled.js"></script>
 <script src="js/assistant.js"></script>
 </body>
 </html>

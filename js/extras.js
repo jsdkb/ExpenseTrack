@@ -455,7 +455,8 @@
       `${sel}<button class="btn btn-secondary" onclick="EXTRAS.sptDownload()"${d.mi<0?' disabled':''}>${ic('download')}Download Excel</button>${hideBtn()}`);
     const warn=d.warn==='none'?`<div class="banner warn" style="border-radius:var(--radius-sm);margin-bottom:12px;padding:10px 14px">${ic('triangle-alert')}<span class="msg">Your book has no months for ${SPT_YEAR} yet, so there are no year-end balances to show.</span></div>`
       :d.warn==='partial'?`<div class="banner warn" style="border-radius:var(--radius-sm);margin-bottom:12px;padding:10px 14px">${ic('triangle-alert')}<span class="msg">December ${SPT_YEAR} is not in your book yet. These are the balances at ${escH(monthLabel(d.month,true))}, the last month it has for ${SPT_YEAR}.</span></div>`:'';
-    if(d.mi<0)return`${head}${warn}<div class="card">${emptyHTML('file-text','Nothing to show for this tax year')}</div>`;
+    const filed=window.SPTF?SPTF.section(SPT_YEAR):'';
+    if(d.mi<0)return`${head}${warn}<div class="card">${emptyHTML('file-text','Nothing to show for this tax year')}</div>${filed}`;
     const T=d.totals;
     const kpis=[
       kpiCard({icon:'wallet',label:'Harta (assets)',value:kpiMoney(T.assets),sub:`<span class="vs">${d.assets.length} accounts${T.marketRows?` · <span class="amt">${fmtIDRShort(T.assetsMarket)}</span> at market where recorded`:''}</span>`}),
@@ -469,7 +470,7 @@
     const cols=['#5B5BF0','#22D3EE','#34D399','#F59E0B','#EC4899','#94A3B8','#A3E635'];
     const ccy=d.ccy.length?`<div class="stackbar" role="img" aria-label="${escH(d.ccy.map(c=>`${c.ccy} ${fmtPct(c.share*100)}`).join(', '))}">${d.ccy.map((c,i)=>`<i style="width:${c.share*100}%;background:${cols[i%cols.length]}"></i>`).join('')}</div>
       <div class="legend">${d.ccy.map((c,i)=>`<span class="legend-item"><i style="background:${cols[i%cols.length]}"></i>${escH(c.ccy)} · <span class="amt">${fmtIDRShort(c.value)}</span> · ${fmtPct(c.share*100)}</span>`).join('')}</div>`:emptyHTML('globe','No assets');
-    return`${head}${warn}<div class="grid">${kpis}</div>
+    return`${head}${warn}<div class="grid">${kpis}</div>${filed}
       <div class="grid"><section class="card flush span-12">${cardHead('landmark','Harta · assets',`Balances at ${escH(monthLabel(d.month,true))}`)}${sptTable('sptAssets',d.assets,true,'Total Harta',T.assets,T.assetsMarket)}</section></div>
       <div class="grid"><section class="card flush span-12">${cardHead('receipt','Utang · liabilities','Amounts owed at year end')}${d.liabs.length?sptTable('sptLiabs',d.liabs,false,'Total Utang',T.liabs):emptyHTML('square-check','No liabilities at this year end')}</section></div>
       <div class="grid"><section class="card flush span-12">${cardHead('receipt','Receivables owed to you','Age = months since the balance last became non-zero, counted to the year end')}${recv}</section></div>
@@ -477,7 +478,8 @@
       <p class="ex-note">Book values come from your accounting book; market values only where a month-end close recorded one. Foreign-currency accounts are shown in rupiah as the book carries them. The Excel file has the same sections with totals; it does not change anything in the book.</p>`;
   }
 
-  /* Excel export: spt-<year>.xlsx — Summary, Harta, Utang, Receivables, Currency. Numbers are real
+  /* Excel export: spt-<year>.xlsx — Summary, Harta, Utang, Receivables, Currency (+ About, Filed SPT and Filed vs book
+     when a filed list exists for the year, js/sptfiled.js). Numbers are real
      numbers (thousands format), headers frozen, totals as values so any reader sees the same figures. */
   async function sptWorkbook(d){
     const E=await xlLib(),wb=new E.Workbook();
@@ -511,6 +513,7 @@
     d.ccy.forEach(c=>cx.addRow([c.ccy,c.value,c.share]));
     total(cx,'Total',['Total',d.ccy.reduce((a,c)=>a+c.value,0),d.ccy.reduce((a,c)=>a+c.share,0)]);
     cx.getRow(cx.rowCount).getCell(3).numFmt='0.0%';cx.getRow(cx.rowCount).getCell(2).numFmt=NUM;
+    if(window.SPTF)SPTF.writeSheets(wb,d.year);   // the filed SPT list and the comparison, when there is one
     return wb;
   }
   X.sptWorkbook=async function(year){const d=sptData(year==null?SPT_YEAR:year);if(!d||d.mi<0)throw new Error('No balances for that year');return{wb:await sptWorkbook(d),d};};
