@@ -95,9 +95,10 @@ imported by an older app version gains the new fields only when the next (newer)
 | `STATE.cfLeaveOut` | Cash flow (`js/cashflow.js`, 2026-12-14) | `{ids: [account codes], at}`: the accounts the owner ticked on 2026-12-14 to leave out of the everyday cash flow (big one-off costs). Since 2026-12-15 not used by the tab; kept for the separate cash flows planned next. Private: only in the state, never in code |
 | `STATE.cfCurrent` | Cash flow (`js/cashflow.js`, 2026-12-15) | `{add: [account codes], drop: [account codes], at}`: the owner's changes to the accounts the app counts as current assets (counted = found ∪ add − drop). Private: only in the state, never in code |
 | `STATE.sptFiled` | SPT pack, Last filed SPT (`js/sptfiled.js`, 2026-12-21) | `{[tax year 'YYYY']: {rows: [{id, kode, desc, number, holder, inst, location, acqYear, value (filed amount, whole rupiah), market (value now in the SPT or null), account (book account code or ''), note, bookRef? (a code from the import that is not an account)}], at, file?}}`: the asset list (harta) of the tax return the owner filed. Import from Excel (`spt-filed-<year>.xlsx`, sheets About + Filed SPT) or edit on the page; removing a year writes `{deleted: true, at}`. Private: only in the state, never in code |
+| `STATE.calsIn` | Reported CALS two-column calculation (`js/cals.js`, 2026-12-21) | `{[tax year 'YYYY']: {sptIncome, sptHibah, otherRep, otherReal, titipan, at}}` (whole rupiah or null): Pendapatan and Hibah as declared in the SPT, Other income per column, Titipan uang (money held for someone else). Saving one field rewrites that year with a new `at`. Private: only in the state, never in code |
 | `STATE.calsBH` | Reported CALS (`js/cals.js`) | `{[year 'YYYY']: {amount: whole rupiah, at}}`: the owner's Biaya Hidup (living costs) per calendar year, typed on the Reported CALS page. Clearing a year writes the tombstone `{deleted: true, at}`. Private: only in the state (Drive appData), never in code |
 
-Defaults (`defaultState()`): `booksMeta: null, stmtFix: {}, cardMap: {}, budgets: {}, goals: [], calsBH: {}, cfLeaveOut: {ids: [], at: ''}, cfCurrent: {add: [], drop: [], at: ''}, sptFiled: {}`.
+Defaults (`defaultState()`): `booksMeta: null, stmtFix: {}, cardMap: {}, budgets: {}, goals: [], calsBH: {}, cfLeaveOut: {ids: [], at: ''}, cfCurrent: {add: [], drop: [], at: ''}, sptFiled: {}, calsIn: {}`.
 Create `stmtFix.match` / `.added` / `.review` on first write.
 
 Merge rule for new keys (`mergeStates`, when two devices saved at once):
@@ -106,7 +107,8 @@ Merge rule for new keys (`mergeStates`, when two devices saved at once):
 - `stmtFix`: applied per sub-map (`match`, `added`, `review`, and any other sub-map), per key.
 - `cardMap`: per bank. Values are plain ids without `at`, so this device's choice wins per bank
   (same as `monthEndCfg.stmtMap`).
-- `calsBH`: per year (`newerByKey`, like `budgets`).
+- `calsBH`: per year (`newerByKey`, like `budgets`). Kept, no longer shown since 2026-12-21.
+- `calsIn`: per tax year (`newerByKey`): the newer `at` wins that year's five figures.
 - `sptFiled`: per tax year (`newerByKey`): the side with the newer `at` wins that year's whole list.
 - `cfLeaveOut`, `cfCurrent`: one setting each; the side with the newer `at` wins whole (a tie keeps this device's).
 - `budgets`: per category. `goals`: per `id`, this device's order first, then goals only the

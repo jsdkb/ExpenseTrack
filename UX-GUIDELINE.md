@@ -1548,7 +1548,7 @@ Question: *"Do my reported assets move the way my reported income says they shou
   liabilities", then the check row "Check: all assets − all liabilities − equity" `0 ✓`.
   Both headers open the date picker; any day may be picked. Default start 31 Dec last year, end
   today.
-- **Calculation card** (`card span-12`, a two-column `table.data calc`):
+- **Calculation card** (replaced 2026-12-21 by §11.10h; kept here as history) (`card span-12`, a two-column `table.data calc`):
   Saldo awal (reported assets at start) · + Pendapatan (all income in the period) · − Biaya Hidup
   (the owner's figure for the end date's year: a right-aligned input with Save, a sub-line
   "Your figure for 2026 · saved 10 Dec" or "not entered yet") · **= Expected reported assets**
@@ -1570,6 +1570,30 @@ Question: *"Do my reported assets move the way my reported income says they shou
   "85.000.000", "Rp 85.000.000" or "-1.000"; Enter or Save stores it, an empty field + Save clears the
   year; a wrong entry shows an error under the field. The breakdown's open state is kept for the session.
   Phones: the calculation keeps two columns; the field and Save wrap under each other when narrow.
+
+### 11.10h Reported CALS: Biaya Hidup as Reported and Real (2026-12-21)
+
+Owner, 2026-12-21, with their own sheet: "Reported should be derived from actual SPT, Real come from
+accounts I tick reported"; Other income typed per column; Titipan uang under Saldo harta. Replaces the
+Calculation card of §11.10e (the typed Biaya Hidup, Expected, Difference and "What makes up the
+difference" are gone; `calsBH` stays in the state).
+- **Calculation · Biaya Hidup** card, `table.data cl-calc cl-two`, columns Description · **Reported**
+  ("as in the SPT") · **Real** ("your ticked accounts"):
+  Saldo awal (Reported: total of the filed SPT harta of the year before the end date's year, §11.12, with
+  an "SPT pack" link; Real: ticked assets at the start) · + Pendapatan (Reported: typed; Real: ticked
+  income accounts in the period) · + Other income (typed in both) · + Hibah (Reported: typed; Real:
+  change in the Hibah accounts) · Saldo harta sekarang (ticked assets at the end, both) · − Titipan uang
+  (one typed field across both columns: money in the accounts that belongs to someone else) ·
+  **= Biaya Hidup** (`bk-grand`, what is left over) · Biaya Hidup / bulan (`bk-tot`, ÷ the months from
+  the start to the end, a part month counts).
+- Typed fields are right-aligned inputs; they save on change (leaving the field) or Enter, per tax year
+  (the end date's year); a wrong entry shows an error under the card. Reported Biaya Hidup shows — until
+  the filed SPT, Pendapatan and Hibah are there, with a note naming what is missing.
+- **Piutang never counts** (owner, 2026-12-21: "Always ignore my piutang and piutang perorangan"):
+  receivable accounts (own or parent group name starting "Piutang", or saying "receivable") are left out
+  of Saldo awal (Real) and Saldo harta sekarang; the sub-line says "without Piutang (Rp … left out)".
+  They stay in the balance sheet table above.
+- Real figures open the General ledger like every other figure. The Excel file has the same two columns.
 
 ### 11.10f One Financial statements page; Hibah in Reported CALS (2026-12-14)
 

@@ -1258,6 +1258,9 @@ function defaultState(){
     aiLog: [],
     // Reported CALS (js/cals.js, docs/v2-interfaces.md §3): the owner's Biaya Hidup per year, {year: {amount, at}}.
     calsBH: {},
+    // Reported CALS two-column calculation (js/cals.js): typed figures per tax year,
+    // {year: {sptIncome, sptHibah, otherRep, otherReal, titipan, at}}. Private: never in code.
+    calsIn: {},
     // Cash flow (js/cashflow.js, docs/v2-interfaces.md §3): the accounts the owner ticked to leave out of the
     // everyday cash flow (big one-off costs), {ids: [account codes], at}. Not used by the tab since 2026-12-15;
     // kept for the separate cash flows planned next. Private: never in code.
@@ -1493,7 +1496,8 @@ function mergeStates(remote, local){
   merged.accurateMatch = newerByKey(remote.accurateMatch, local.accurateMatch);
   merged.catAccounts = newerByKey(remote.catAccounts, local.catAccounts);
   merged.budgets = newerByKey(remote.budgets, local.budgets);
-  merged.calsBH = newerByKey(remote.calsBH, local.calsBH);   // Reported CALS: per year, the newer `at` wins; a cleared year is a dated {deleted:true}
+  merged.calsBH = newerByKey(remote.calsBH, local.calsBH);   // Reported CALS (old typed Biaya Hidup, kept): per year, the newer `at` wins; a cleared year is a dated {deleted:true}
+  merged.calsIn = newerByKey(remote.calsIn, local.calsIn);   // Reported CALS typed figures: per tax year, the newer `at` wins
   merged.sptFiled = newerByKey(remote.sptFiled, local.sptFiled);   // filed SPT list: per tax year, the newer `at` wins (the whole year's list)
   // Cash flow's left-out accounts (kept for the separate cash flows) and its current-asset changes: one setting each, the newer `at` wins (a tie keeps this device's).
   merged.cfLeaveOut = (entryAt(local.cfLeaveOut) >= entryAt(remote.cfLeaveOut) ? local.cfLeaveOut : remote.cfLeaveOut) || { ids: [], at: '' };
