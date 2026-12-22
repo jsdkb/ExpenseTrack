@@ -1580,13 +1580,21 @@ difference" are gone; `calsBH` stays in the state).
 - **Calculation · Biaya Hidup** card, `table.data cl-calc cl-two`, columns Description · **Reported**
   ("as in the SPT") · **Real** ("your ticked accounts"):
   Saldo awal (Reported: total of the filed SPT harta of the year before the end date's year, §11.12, with
-  an "SPT pack" link; Real: ticked assets at the start) · + Pendapatan (Reported: typed; Real: ticked
+  an "SPT pack" link; Real: all assets at the start, ticked or not, owner 2026-12-22) · + Pendapatan (Reported: typed; Real: ticked
   income accounts in the period) · + Other income (typed in both) · + Hibah (both columns: the
-  change in the Hibah accounts, owner 2026-12-22) · Saldo harta sekarang (ticked assets at the end, both) ·
+  change in the Hibah accounts, owner 2026-12-22) · Saldo harta sekarang (Reported: ticked assets at the end; Real: all assets at the end, ticked or not, owner
+  2026-12-22; Piutang left out of both) ·
   − Titipan uang (typed once in the Reported column, owner 2026-12-22; the Real column shows the same
   figure: money in the accounts that belongs to someone else) ·
   **= Biaya Hidup** (`bk-grand`, what is left over) · Biaya Hidup / bulan (`bk-tot`, ÷ the months from
   the start to the end, a part month counts).
+- **Expected assets** view (owner 2026-12-22, "similar to EO Ledger", Reported column only): a `seg sm`
+  switch in the card head (Biaya Hidup · Expected assets, remembered per device in `et_cals_calc`). One
+  figure column: Saldo awal (filed SPT) · + Pendapatan (typed) · + Other income (typed, Reported) · + Hibah
+  · Biaya Hidup / bulan (typed, `calsIn[year].bhMonth`) · − Biaya Hidup (× months) · **= Expected harta**
+  (`bk-tot`) · Saldo harta sekarang (ticked) · − Titipan uang (typed) · **= Actual harta** (`bk-tot`) ·
+  **Difference** = actual − expected (`bk-grand`, red when below zero). Typed fields are shared with the
+  Biaya Hidup view.
 - Typed fields are right-aligned inputs; they save on change (leaving the field) or Enter, per tax year
   (the end date's year); a wrong entry shows an error under the card. Reported Biaya Hidup shows — until
   the filed SPT, Pendapatan and Hibah are there, with a note naming what is missing.
