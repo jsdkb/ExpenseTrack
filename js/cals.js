@@ -27,12 +27,15 @@
    Real = the book's ticked ("Reported") accounts. Biaya Hidup is what is left over in each column:
        BH = Saldo awal + Pendapatan + Other income + Hibah − (Saldo harta sekarang − Titipan uang)
    Reported: Saldo awal = total of the filed SPT harta of the year before the end date's year
-   (STATE.sptFiled, js/sptfiled.js); Pendapatan and Hibah = as declared in the SPT, typed per tax year.
+   (STATE.sptFiled, js/sptfiled.js); Pendapatan = as declared in the SPT, typed per tax year.
    Real: Saldo awal = ticked assets at the start date; Pendapatan = income of ticked income accounts in
-   the period; Hibah = change in the Hibah accounts. Both: Saldo harta sekarang = ticked assets at the end
-   date. Piutang (receivables) are left out of both asset figures (owner's rule). Other income per column and Titipan uang (money held for someone else) typed per tax year in
-   STATE.calsIn = {'<year>': {sptIncome, sptHibah, otherRep, otherReal, titipan, at}} (whole rupiah or
-   null), merged per year by the newer `at`. BH per month = BH ÷ the months from the start to the end date.
+   the period. Both columns, from the book (owner's rule 2026-12-22): Hibah = change in the Hibah
+   accounts; Saldo harta sekarang = ticked assets at the end date. Piutang (receivables) are left out of both
+   asset figures (owner's rule). Other income per column, and Titipan uang (money in your accounts that
+   belongs to someone else; typed once in the Reported column, used in both), typed per tax year in
+   STATE.calsIn = {'<year>': {sptIncome, otherRep, otherReal, titipan, at}} (whole rupiah or null),
+   merged per year by the newer `at`. Older records may still hold sptHibah (typed before 2026-12-22):
+   kept in the state, no longer used. BH per month = BH ÷ the months from the start to the end date.
    The typed Biaya Hidup below (calsBH) is kept in the state and in ETCals but no longer shown.
 
    Biaya Hidup is the owner's private figure: STATE.calsBH = {'<year>': {amount, at}} in the main
@@ -141,10 +144,10 @@
     const incR=p.income.filter(r=>reported(r.code)),incReal=incR.reduce((t,r)=>t+r.amount,0);
     const piu=d.AR.filter(isPiutang),keep=d.AR.filter(r=>!isPiutang(r)),piuS=sumOf(piu,0),piuE=sumOf(piu,1);
     const harta=T.AR[1]-piuE,titipan=iv('titipan')||0,months=monthsIn(S,E);
-    const rep={open:sptOpen,inc:iv('sptIncome'),other:iv('otherRep')||0,hibah:iv('sptHibah'),harta,titipan};
+    const rep={open:sptOpen,inc:iv('sptIncome'),other:iv('otherRep')||0,hibah:d.hibah,harta,titipan};
     const real={open:T.AR[0]-piuS,inc:incReal,other:iv('otherReal')||0,hibah:d.hibah,harta,titipan};
     const bhOf=c=>c.open==null||c.inc==null||c.hibah==null?null:c.open+c.inc+c.other+c.hibah-(c.harta-c.titipan);
-    rep.missing=[rep.open==null?`the filed SPT ${prev}`:'',rep.inc==null?'Pendapatan in the SPT':'',rep.hibah==null?'Hibah in the SPT':''].filter(Boolean);
+    rep.missing=[rep.open==null?`the filed SPT ${prev}`:'',rep.inc==null?'Pendapatan in the SPT':''].filter(Boolean);
     for(const c of[rep,real]){c.bh=bhOf(c);c.pm=c.bh==null?null:c.bh/months;}
     return{rep,real,months,prev,filedRows:filed?filed.rows.length:0,incCodes:incR.map(r=>r.code),keepCodes:codesOf(keep),piuCodes:codesOf(piu),piuS,piuE};
   }
@@ -260,9 +263,9 @@
         ${row('open','Saldo awal',openSub,rep.open==null?`<td class="num">${dash}</td>`:`<td class="num" data-raw="${rep.open}">${money(rep.open)}</td>`,fig(real.open,two.keepCodes,'',S,'Saldo awal'))}
         ${row('inc','+ Pendapatan',`Reported: as declared in the SPT ${escH(year)} (type it) · Real: ticked income accounts, ${escH(pl)}`,inp('sptIncome',`Pendapatan in the SPT ${year}`),fig(real.inc,two.incCodes,per.from,per.to,'Pendapatan'))}
         ${row('other','+ Other income','Type each column',inp('otherRep',`Other income, reported, ${year}`),inp('otherReal',`Other income, real, ${year}`))}
-        ${row('hibah','+ Hibah',`Reported: as declared in the SPT ${escH(year)} (type it) · Real: change in the Hibah accounts${d.hibahCodes.length?'':' (none on these dates)'}`,inp('sptHibah',`Hibah in the SPT ${year}`),fig(real.hibah,d.hibahCodes,per.from,per.to,'Hibah'))}
+        ${row('hibah','+ Hibah',`Change in the Hibah accounts${d.hibahCodes.length?'':' (none on these dates)'}, ${escH(pl)} · both columns`,fig(rep.hibah,d.hibahCodes,per.from,per.to,'Hibah'),fig(real.hibah,d.hibahCodes,per.from,per.to,'Hibah'))}
         ${row('harta','Saldo harta sekarang',`Ticked assets${piuTxt(two.piuE)}, ${escH(D.dLong(E))} · both columns`,fig(rep.harta,two.keepCodes,per.from,E,'Saldo harta sekarang'),fig(real.harta,two.keepCodes,per.from,E,'Saldo harta sekarang'))}
-        <tr class="cl-step" data-c="titipan"><td><div class="merchant-name">− Titipan uang</div><div class="merchant-sub">Money in your accounts that belongs to someone else · ${escH(year)} · both columns</div></td><td class="num" colspan="2" data-raw="${inVal(year,'titipan')==null?'':inVal(year,'titipan')}"><div class="cl-bhf"><input class="input cl-in" data-f="titipan" data-year="${escH(year)}" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="Titipan uang ${escH(year)}" value="${(()=>{const v=inVal(year,'titipan');return v==null?'':(v<0?'-':'')+fmtNum(Math.abs(v));})()}"></div></td></tr>
+        ${row('titipan','− Titipan uang',`Money in your accounts that belongs to someone else · ${escH(year)} · type it in Reported, Real uses the same`,inp('titipan',`Titipan uang ${year}`),`<td class="num" data-raw="${real.titipan}">${money(real.titipan)}</td>`)}
         <tr class="bk-grand" data-c="bh"><td>= Biaya Hidup</td>${bhTD(rep,'bh')}${bhTD(real,'bh')}</tr>
         <tr class="bk-tot" data-c="pm"><td>Biaya Hidup / bulan<div class="merchant-sub">÷ ${two.months} month${two.months===1?'':'s'}</div></td>${bhTD(rep,'pm')}${bhTD(real,'pm')}</tr>
       </tbody></table></div>
@@ -299,9 +302,9 @@
       two('Saldo awal',`Reported: filed SPT ${d.two.prev} · Real: ticked assets without Piutang ${D.dLong(S)}`,'open'),
       two('+ Pendapatan',`Reported: as declared in the SPT · Real: ticked income accounts, ${pl}`,'inc'),
       two('+ Other income','typed','other'),
-      two('+ Hibah','Reported: as declared in the SPT · Real: change in the Hibah accounts','hibah'),
+      two('+ Hibah','change in the Hibah accounts, both columns','hibah'),
       two('Saldo harta sekarang',`ticked assets without Piutang ${D.dLong(E)}`,'harta'),
-      two('− Titipan uang','typed','titipan'),
+      two('− Titipan uang','typed in the Reported column, used in both','titipan'),
       two('= Biaya Hidup','','bh','grand'),
       two(`Biaya Hidup / bulan (÷ ${d.two.months})`,'','pm','tot')];
     return B.xlReport({file:`reported-cals-${S}_${E}.xlsx`,sheet:'Reported CALS',numCols:[3,4,5],pctCols:[6],

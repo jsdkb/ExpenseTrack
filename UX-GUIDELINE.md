@@ -1581,9 +1581,10 @@ difference" are gone; `calsBH` stays in the state).
   ("as in the SPT") · **Real** ("your ticked accounts"):
   Saldo awal (Reported: total of the filed SPT harta of the year before the end date's year, §11.12, with
   an "SPT pack" link; Real: ticked assets at the start) · + Pendapatan (Reported: typed; Real: ticked
-  income accounts in the period) · + Other income (typed in both) · + Hibah (Reported: typed; Real:
-  change in the Hibah accounts) · Saldo harta sekarang (ticked assets at the end, both) · − Titipan uang
-  (one typed field across both columns: money in the accounts that belongs to someone else) ·
+  income accounts in the period) · + Other income (typed in both) · + Hibah (both columns: the
+  change in the Hibah accounts, owner 2026-12-22) · Saldo harta sekarang (ticked assets at the end, both) ·
+  − Titipan uang (typed once in the Reported column, owner 2026-12-22; the Real column shows the same
+  figure: money in the accounts that belongs to someone else) ·
   **= Biaya Hidup** (`bk-grand`, what is left over) · Biaya Hidup / bulan (`bk-tot`, ÷ the months from
   the start to the end, a part month counts).
 - Typed fields are right-aligned inputs; they save on change (leaving the field) or Enter, per tax year
