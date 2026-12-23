@@ -1593,15 +1593,20 @@ difference" are gone; `calsBH` stays in the state).
   income accounts in the period) · + Other income (typed in both) · + Hibah (both columns: the
   change in the Hibah accounts, owner 2026-12-22) · Saldo harta sekarang (Reported: ticked assets at the end; Real: all assets at the end, ticked or not, owner
   2026-12-22; Piutang left out of both) ·
-  − Titipan uang (typed once in the Reported column, owner 2026-12-22; the Real column shows the same
-  figure: money in the accounts that belongs to someone else) ·
+  + Titipan uang (typed once in the Reported column, owner 2026-12-22; the Real column shows the same
+  figure; since 2026-12-23 it is **added** to Saldo harta: money counted before it reaches the bank
+  account) ·
   **= Biaya Hidup** (`bk-grand`, what is left over) · Biaya Hidup / bulan (`bk-tot`, ÷ the months from
   the start to the end, a part month counts).
+- **Order and folding** (owner 2026-12-23): the Calculation card comes first, the balance sheet card
+  ("Balance sheet · start → end") below it. The balance sheet has a Collapse / Expand button in its card
+  head (`aria-expanded`, remembered per device in `et_cals_bs`, open by default). Folded, only the head
+  and the Start / End chips show, so the dates can still be changed.
 - **Expected assets** view (owner 2026-12-22, "similar to EO Ledger", Reported column only): a `seg sm`
   switch in the card head (Biaya Hidup · Expected assets, remembered per device in `et_cals_calc`). One
   figure column: Saldo awal (filed SPT) · + Pendapatan (typed) · + Other income (typed, Reported) · + Hibah
   · Biaya Hidup / bulan (typed, `calsIn[year].bhMonth`) · − Biaya Hidup (× months) · **= Expected harta**
-  (`bk-tot`) · Saldo harta sekarang (ticked) · − Titipan uang (typed) · **= Actual harta** (`bk-tot`) ·
+  (`bk-tot`) · Saldo harta sekarang (ticked) · + Titipan uang (typed) · **= Actual harta** (`bk-tot`) ·
   **Difference** = actual − expected (`bk-grand`, red when below zero). Typed fields are shared with the
   Biaya Hidup view.
 - Typed fields are right-aligned inputs; they save on change (leaving the field) or Enter, per tax year

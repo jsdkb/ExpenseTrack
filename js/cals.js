@@ -25,15 +25,15 @@
 
    Since 2026-12-21 the Calculation card is two columns (owner's layout): Reported = what the SPT says,
    Real = the book's ticked ("Reported") accounts. Biaya Hidup is what is left over in each column:
-       BH = Saldo awal + Pendapatan + Other income + Hibah − (Saldo harta sekarang − Titipan uang)
+       BH = Saldo awal + Pendapatan + Other income + Hibah − (Saldo harta sekarang + Titipan uang)
    Reported: Saldo awal = total of the filed SPT harta of the year before the end date's year
    (STATE.sptFiled, js/sptfiled.js); Pendapatan = as declared in the SPT, typed per tax year.
    Real: Saldo awal = all assets at the start date, ticked or not (owner, 2026-12-22); Pendapatan = income of ticked income accounts in
    the period. Both columns, from the book (owner's rule 2026-12-22): Hibah = change in the Hibah
    accounts; Saldo harta sekarang = Reported: ticked assets at the end date, Real: all assets at the
    end date, ticked or not (owner, 2026-12-22). Piutang (receivables) are left out of both
-   asset figures (owner's rule). Other income per column, and Titipan uang (money in your accounts that
-   belongs to someone else; typed once in the Reported column, used in both), typed per tax year in
+   asset figures (owner's rule). Other income per column, and Titipan uang (money counted before it reaches the
+   bank account, added to Saldo harta since 2026-12-23; typed once in the Reported column, used in both), typed per tax year in
    STATE.calsIn = {'<year>': {sptIncome, otherRep, otherReal, titipan, at}} (whole rupiah or null),
    merged per year by the newer `at`. Older records may still hold sptHibah (typed before 2026-12-22):
    kept in the state, no longer used. BH per month = BH ÷ the months from the start to the end date.
@@ -42,7 +42,7 @@
    Since 2026-12-22 the Calculation card has a second view, "Expected assets" (owner: "similar to EO
    Ledger", Reported column only): the owner types Biaya Hidup per month (calsIn[year].bhMonth), and
        Expected harta = Saldo awal + Pendapatan + Other income + Hibah − Biaya Hidup/bulan × months
-       Actual harta   = Saldo harta sekarang − Titipan uang
+       Actual harta   = Saldo harta sekarang + Titipan uang
        Difference     = Actual − Expected
    all with the Reported figures (filed SPT, SPT Pendapatan, reported Other income, Hibah, the typed
    Titipan). Difference = typed Biaya Hidup − the left-over Biaya Hidup of the first view. The chosen
@@ -58,6 +58,7 @@
   if(!B){console.warn('Reported CALS: js/books.js did not load');return;}
   const D=B.dates,{money}=B;
   registerIcon('calculator','<rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/>');
+  if(!document.getElementById('i-chevron-up'))registerIcon('chevron-up','<path d="m18 15-6-6-6 6"/>');
 
   const CL_CSS=`
     table.data.cl-calc td{height:auto;min-height:44px;padding-top:10px;padding-bottom:10px}
@@ -76,6 +77,8 @@
     @media (prefers-reduced-motion:reduce){.cl-gap summary svg.i{transition:none}}
     .cl-gap[open] summary{margin-bottom:6px}
     .cl-note{margin:12px 0 0}
+    #clTableBody[hidden]{display:none}
+    #clTableCard[data-open="0"] .cl-chips{padding:0 var(--card-pad) var(--card-pad)}
     table.data.cl-calc th .cl-th{display:block;font-size:11px;font-weight:400;color:var(--text-3);text-transform:none;letter-spacing:0}
     table.data.cl-two td.num{width:22%}
     table.data.cl-one td.num{width:26%}
@@ -96,6 +99,9 @@
   // Which calculation the card shows: 'bh' (Biaya Hidup = what is left over, two columns) or 'exp'
   // (Expected vs actual assets, Reported only). A per-device preference.
   const calcView=()=>{try{return localStorage.getItem('et_cals_calc')==='exp'?'exp':'bh';}catch(_){return'bh';}};
+  // Whether the balance sheet card is unfolded (per device, localStorage et_cals_bs; open unless folded).
+  const bsOpen=()=>{try{return localStorage.getItem('et_cals_bs')!=='0';}catch(_){return true;}};
+  const setBsOpen=v=>{try{localStorage.setItem('et_cals_bs',v?'1':'0');}catch(_){}};
   const setCalcView=v=>{try{localStorage.setItem('et_cals_calc',v==='exp'?'exp':'bh');}catch(_){}};
   const defStart=()=>`${+D.todayISO().slice(0,4)-1}-12-31`;
   function calsDates(){
@@ -164,13 +170,13 @@
     const piuAll=d.A.filter(isPiutang),keepAll=d.A.filter(r=>!isPiutang(r)),piuAllS=sumOf(piuAll,0),piuAllE=sumOf(piuAll,1),hartaAll=T.AR[1]+T.AN[1]-piuAllE,openAll=T.AR[0]+T.AN[0]-piuAllS;
     const rep={open:sptOpen,inc:iv('sptIncome'),other:iv('otherRep')||0,hibah:d.hibah,harta,titipan};
     const real={open:openAll,inc:incReal,other:iv('otherReal')||0,hibah:d.hibah,harta:hartaAll,titipan};
-    const bhOf=c=>c.open==null||c.inc==null||c.hibah==null?null:c.open+c.inc+c.other+c.hibah-(c.harta-c.titipan);
+    const bhOf=c=>c.open==null||c.inc==null||c.hibah==null?null:c.open+c.inc+c.other+c.hibah-(c.harta+c.titipan);
     rep.missing=[rep.open==null?`the filed SPT ${prev}`:'',rep.inc==null?'Pendapatan in the SPT':''].filter(Boolean);
     for(const c of[rep,real]){c.bh=bhOf(c);c.pm=c.bh==null?null:c.bh/months;}
     // The "Expected assets" view (Reported figures only).
     const bhm=iv('bhMonth'),bhT=bhm==null?null:bhm*months;
     const expected=rep.open==null||rep.inc==null||bhT==null?null:rep.open+rep.inc+rep.other+rep.hibah-bhT;
-    const actual=harta-titipan;
+    const actual=harta+titipan;
     const exp={bhm,bhT,expected,actual,diff:expected==null?null:actual-expected,
       missing:[...rep.missing,bhm==null?'Biaya Hidup per month':''].filter(Boolean)};
     return{rep,real,exp,months,prev,filedRows:filed?filed.rows.length:0,incCodes:incR.map(r=>r.code),keepCodes:codesOf(keep),keepAllCodes:codesOf(keepAll),piuAllS,piuAllE,piuCodes:codesOf(piu),piuS,piuE};
@@ -267,8 +273,10 @@
     const foot=`<tfoot>${tot('AN','Not-reported assets',T.AN,codesOf(d.AN),'bk-tot cl-nrrow',nrList(d.AN))}${tot('LN','Not-reported liabilities',T.LN,codesOf(d.LN),'cl-nrrow',nrList(d.LN))}
       <tr class="bk-grand" id="clCheck" data-ok="${ok?1:0}"><td>Check: all assets − all liabilities − equity</td>${B.checkCell(dS,'hide-sm')}${B.checkCell(dE)}<td class="hide-sm"></td></tr></tfoot>`;
     const chips=`${B.pickChip('cals-start',`Start: ${D.dayLabel(S)}`)}${B.pickChip('cals-end',`End: ${D.dayLabel(E)}`)}`;
-    return`<section class="card flush span-12" id="clTableCard">${cardHead('scale',`${escH(D.dLong(S))} → ${escH(D.dLong(E))}`,'Reported accounts · liabilities and equity shown positive · not-reported accounts in the footer')}
-      <div class="bk-pchips only-sm flex">${chips}</div><div class="table-wrap"><table class="data bk-stmt" id="clTable">${head}${body}${foot}</table></div>${B.STMT_HELP}</section>`;
+    // Collapsible (owner, 2026-12-23): folded, only the head and the date chips stay, so the dates can still change.
+    const open=bsOpen(),fold=`<button type="button" class="btn btn-secondary btn-sm" data-cl="bsfold" id="clBSFold" aria-expanded="${open}" aria-controls="clTableBody">${ic(open?'chevron-up':'chevron-down','s16')}${open?'Collapse':'Expand'}</button>`;
+    return`<section class="card flush span-12" id="clTableCard" data-open="${open?1:0}">${cardHead('scale',`Balance sheet · ${escH(D.dLong(S))} → ${escH(D.dLong(E))}`,'Reported accounts · liabilities and equity shown positive · not-reported accounts in the footer',fold)}
+      <div class="bk-pchips ${open?'only-sm ':''}flex cl-chips">${chips}</div><div id="clTableBody"${open?'':' hidden'}><div class="table-wrap"><table class="data bk-stmt" id="clTable">${head}${body}${foot}</table></div>${B.STMT_HELP}</div></section>`;
   }
   function calcHTML(d){
     const{S,E,T,year,per,two}=d,{rep,real}=two,pl=periodLabel(d);
@@ -291,7 +299,7 @@
         ${row('other','+ Other income','Type each column',inp('otherRep',`Other income, reported, ${year}`),inp('otherReal',`Other income, real, ${year}`))}
         ${row('hibah','+ Hibah',`Change in the Hibah accounts${d.hibahCodes.length?'':' (none on these dates)'}, ${escH(pl)} · both columns`,fig(rep.hibah,d.hibahCodes,per.from,per.to,'Hibah'),fig(real.hibah,d.hibahCodes,per.from,per.to,'Hibah'))}
         ${row('harta','Saldo harta sekarang',`Reported: ticked assets${piuTxt(two.piuE)} · Real: all assets, ticked or not${two.piuAllE?` without Piutang (${escH(fmtIDR(two.piuAllE))} left out)`:''} · ${escH(D.dLong(E))}`,fig(rep.harta,two.keepCodes,per.from,E,'Saldo harta sekarang'),fig(real.harta,two.keepAllCodes,per.from,E,'Saldo harta sekarang'))}
-        ${row('titipan','− Titipan uang',`Money in your accounts that belongs to someone else · ${escH(year)} · type it in Reported, Real uses the same`,inp('titipan',`Titipan uang ${year}`),`<td class="num" data-raw="${real.titipan}">${money(real.titipan)}</td>`)}
+        ${row('titipan','+ Titipan uang',`Money counted before it reaches your bank account · ${escH(year)} · type it in Reported, Real uses the same`,inp('titipan',`Titipan uang ${year}`),`<td class="num" data-raw="${real.titipan}">${money(real.titipan)}</td>`)}
         <tr class="bk-grand" data-c="bh"><td>= Biaya Hidup</td>${bhTD(rep,'bh')}${bhTD(real,'bh')}</tr>
         <tr class="bk-tot" data-c="pm"><td>Biaya Hidup / bulan<div class="merchant-sub">÷ ${two.months} month${two.months===1?'':'s'}</div></td>${bhTD(rep,'pm')}${bhTD(real,'pm')}</tr>
       </tbody></table></div>
@@ -316,7 +324,7 @@
         ${r1('bht','− Biaya Hidup',`× ${two.months} month${two.months===1?'':'s'}`,one(exp.bhT))}
         ${r1('expected','= Expected harta','',one(exp.expected),'bk-tot')}
         ${r1('harta','Saldo harta sekarang',`Ticked assets${h.piuTxt(two.piuE)}, ${escH(D.dLong(E))}`,fig(rep.harta,two.keepCodes,per.from,E,'Saldo harta sekarang'))}
-        ${r1('titipan','− Titipan uang',`Money in your accounts that belongs to someone else · ${escH(year)} (type it)`,inp('titipan',`Titipan uang ${year}`))}
+        ${r1('titipan','+ Titipan uang',`Money counted before it reaches your bank account · ${escH(year)} (type it)`,inp('titipan',`Titipan uang ${year}`))}
         ${r1('actual','= Actual harta','',one(exp.actual),'bk-tot')}
         ${r1('diff','Difference','',one(exp.diff,diffCls),'bk-grand')}
       </tbody>${exp.diff==null||rep.bh==null?'':`<tfoot><tr id="clTie" data-c="tie" data-ok="${Math.round(exp.diff-(exp.bhT-rep.bh))===0?1:0}"><td><div class="merchant-name">Check against the Biaya Hidup view</div><div class="merchant-sub">Your Biaya Hidup ${escH(fmtIDR(exp.bhT))} − left over there ${escH(fmtIDR(rep.bh))} − Difference</div></td>${B.checkCell(exp.diff-(exp.bhT-rep.bh))}</tr></tfoot>`}</table></div>
@@ -329,7 +337,7 @@
     const actions=`<button class="btn btn-secondary btn-sm" data-cl="xl" id="clXL">${ic('download','s16')}Download Excel</button>${hideBtn()}`;
     if(!d)return{desc:'',actions,body:`<div class="card">${emptyHTML('triangle-alert','Pick a valid date')}</div>`};
     return{desc:'Your reported (SPT) balance sheet, and Biaya Hidup worked out as in the SPT and from your book. From posted journals.',
-      actions,body:`<div class="grid">${tableHTML(d)}${calcHTML(d)}</div>`};
+      actions,body:`<div class="grid">${calcHTML(d)}${tableHTML(d)}</div>`};
   }
   const onTab=()=>ACTIVE_TAB==='bs'&&typeof pageView==='function'&&pageView('bs')==='cals';
 
@@ -356,14 +364,14 @@
       two('+ Other income','typed','other'),
       two('+ Hibah','change in the Hibah accounts, both columns','hibah'),
       two('Saldo harta sekarang',`Reported: ticked assets · Real: all assets · without Piutang ${D.dLong(E)}`,'harta'),
-      two('− Titipan uang','typed in the Reported column, used in both','titipan'),
+      two('+ Titipan uang','typed in the Reported column, used in both','titipan'),
       two('= Biaya Hidup','','bh','grand'),
       two(`Biaya Hidup / bulan (÷ ${d.two.months})`,'','pm','tot'),
       {v:[]},
       {v:['','CALCULATION · EXPECTED ASSETS','Reported (SPT)'],s:'sec'},
       ...[['Saldo awal',d.two.rep.open],['+ Pendapatan',d.two.rep.inc],['+ Other income',d.two.rep.other],['+ Hibah',d.two.rep.hibah],
         ['Biaya Hidup / bulan (typed)',x.bhm],[`− Biaya Hidup (× ${d.two.months})`,x.bhT],['= Expected harta',x.expected,'tot'],
-        ['Saldo harta sekarang',d.two.rep.harta],['− Titipan uang',d.two.rep.titipan],['= Actual harta',x.actual,'tot'],['Difference (actual − expected)',x.diff,'grand']]
+        ['Saldo harta sekarang',d.two.rep.harta],['+ Titipan uang',d.two.rep.titipan],['= Actual harta',x.actual,'tot'],['Difference (actual − expected)',x.diff,'grand']]
         .map(([l,v,st])=>({v:['',l,v],s:st}))];
     return B.xlReport({file:`reported-cals-${S}_${E}.xlsx`,sheet:'Reported CALS',numCols:[3,4,5],pctCols:[6],
       title:`Reported CALS · ${D.dLong(S)} → ${D.dLong(E)}`,sub:`Amounts in Rp · reported accounts = ticked in the Chart of accounts · liabilities and equity shown positive · period ${pl}`,
@@ -394,6 +402,7 @@
     if(!onTab()||!B.bookReady())return;
     if(el.dataset.cl==='bhsave')saveFromInput();
     else if(el.dataset.cl==='calc'){setCalcView(el.dataset.v);renderAll();}
+    else if(el.dataset.cl==='bsfold'){setBsOpen(!bsOpen());renderAll();const b=document.getElementById('clBSFold');if(b)b.focus();}
     else if(el.dataset.cl==='xl'){el.disabled=true;Promise.resolve(xlCals()).finally(()=>{el.disabled=false;});}
   });
   document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target&&e.target.id==='clBH'){e.preventDefault();saveFromInput();}});
@@ -415,6 +424,6 @@
   document.addEventListener('toggle',e=>{if(e.target&&e.target.id==='clGap')F.gapOpen=e.target.open;},true);
 
   // For tests and other modules: the figures and the Biaya Hidup helpers (no personal data).
-  window.ETCals=Object.freeze({data:calsData,parseRupiah,bhSave,bhRec,inSave,inRec,monthsIn,dates:calsDates,calcView,setCalcView,isHibah,isPiutang,view:calsView});
+  window.ETCals=Object.freeze({data:calsData,parseRupiah,bhSave,bhRec,inSave,inRec,monthsIn,dates:calsDates,calcView,setCalcView,bsOpen,setBsOpen,isHibah,isPiutang,view:calsView});
   // No page of its own since 2026-12-14: Reported CALS is a tab of Financial statements (setTab('cals')).
 })();
