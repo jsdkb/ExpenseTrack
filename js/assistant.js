@@ -159,6 +159,7 @@
   const pageKeys=()=>{const k=[...new Set([...BUILTIN_TABS,...PAGES.map(p=>p.key)])];
     if(typeof PAGE_TABS!=='undefined')for(const[p,v]of Object.entries(PAGE_TABS))if(k.includes(p))for(const t of v)if(!k.includes(t))k.push(t);return k;};
   const TABBED={bs:'Balance sheet',pl:'Income statement',cals:'Reported CALS',cf:'Cash flow'};
+  const SPT_TABS={sptreal:'SPT vs Real',spt:'SPT pack'};
   // Caps a result: rows ≤ 200 (truncated:true), the JSON ≤ 40 000 characters.
   function capped(o){
     for(const k of Object.keys(o))if(Array.isArray(o[k])&&o[k].length>(o.__cap||ROWS_CAP)){o[k]=o[k].slice(0,o.__cap||ROWS_CAP);o.truncated=true;}
@@ -230,7 +231,7 @@
   const LINE=obj({account:{type:'string',description:'posting account id'},debit:{type:'integer',description:'whole rupiah, 0 for a credit line'},credit:{type:'integer',description:'whole rupiah, 0 for a debit line'},
     memo:{type:'string'},fx:{anyOf:[{type:'null'},obj({ccy:{type:'string'},amount:{type:'number'},rate:{type:'number'}},['ccy','amount','rate'])]}},['account','debit','credit','memo','fx']);
   const ACTIONS=[
-    {name:'navigate',description:'Opens a page for the owner at once (no data changes): any page key (overview = Spending on its Transactions view, spending = the same Spending page on its Insights view, cards, networth, cash, accounts, income, close = Month-end, settings, more, home, checks = statement lines to sort and alerts to check, coa, journals = Entries on its Journals tab, ledger = Entries on its General ledger tab, bs = Financial statements on its Balance sheet tab, pl / cals / cf = the same page on its Income statement / Reported CALS / Cash flow tab, tb, periods, audit, budgets, goals, invest, spt), optionally with filters.',
+    {name:'navigate',description:'Opens a page for the owner at once (no data changes): any page key (overview = Spending on its Transactions view, spending = the same Spending page on its Insights view, cards, networth, cash, accounts, income, close = Month-end, settings, more, home, checks = statement lines to sort and alerts to check, coa, journals = Entries on its Journals tab, ledger = Entries on its General ledger tab, bs = Financial statements on its Balance sheet tab, pl / cals / cf = the same page on its Income statement / Reported CALS / Cash flow tab, tb, periods, audit, budgets, goals, invest, sptreal = SPT on its SPT vs Real tab, spt = the same page on its SPT pack tab), optionally with filters.',
       input_schema:obj({page:S.str,month:{type:'string',description:'YYYY-MM'},from:S.str,to:S.str,category:S.str,merchant:S.str,bank:S.str,card:S.str,cards_view:{type:'string',enum:['current','history','fx']},account:S.str,journal:{type:'string',description:'journal id or number'}},['page'])},
     {name:'set_category',description:'Proposes a category for listed transactions (1–200 ids). Per transaction only; never a merchant rule.',
       input_schema:obj({transaction_ids:{type:'array',items:S.str},category:{type:'string',description:'a known category, or a new name of at most 40 characters'}},['transaction_ids','category'])},
@@ -656,9 +657,9 @@
     set_declared:{g:'tick',
       norm(i){if(!W()||!wAcc(String(i.account)))bad(`account ${i.account} not found`);return{account:String(i.account),declared:!!i.declared};},
       make(i){const b=(STATE.declared||{})[i.account]!==false;return{target:'declared:'+i.account,before:b,after:i.declared,summary:`SPT · ${accName(i.account)} · ${b?'reported':'not reported'} → ${i.declared?'reported':'not reported'}`};},
-      apply(it){const d=STATE.declared||(STATE.declared={});it.u={had:has(d,it.input.account),prev:d[it.input.account]};d[it.input.account]=it.input.declared;},
+      apply(it){if(typeof keepSptTick==='function')keepSptTick(it.input.account);const d=STATE.declared||(STATE.declared={});it.u={had:has(d,it.input.account),prev:d[it.input.account]};d[it.input.account]=it.input.declared;},
       changed:it=>((STATE.declared||{})[it.input.account]!==false)!==it.input.declared,
-      undo(it){const d=STATE.declared||(STATE.declared={});if(it.u.had)d[it.input.account]=it.u.prev;else delete d[it.input.account];}},
+      undo(it){if(typeof keepSptTick==='function')keepSptTick(it.input.account);const d=STATE.declared||(STATE.declared={});if(it.u.had)d[it.input.account]=it.u.prev;else delete d[it.input.account];}},
     // Checks (UX §11.14): the same writes as the page's buttons, through ETStatements.ai (no toast,
     // no render); each keeps the earlier entry so Undo all can put it back.
     sort_statement_line:{g:'checks',
@@ -1042,6 +1043,8 @@
     }else if(k==='cards'){
       if(i.cards_view)CARDS_SUB=i.cards_view;if(i.card){const c=cardOf(i.card);if(!c)bad(`card ${i.card} is not one of ${CC_CARDS.map(x=>x.key).join(', ')}`);CCP_CARD=c.key;parts.push(c.label);}
       parts.push({current:'Current cycle',history:'History',fx:'Foreign currency'}[CARDS_SUB]||CARDS_SUB);go();
+    }else if(SPT_TABS[k]){
+      parts.splice(0,1,'SPT',SPT_TABS[k]);go();
     }else if(TABBED[k]){
       parts.splice(0,1,'Financial statements',TABBED[k]);
       if(typeof closeAllSheets==='function')closeAllSheets();setTab(k);

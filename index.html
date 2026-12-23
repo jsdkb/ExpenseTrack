@@ -924,6 +924,7 @@
     .ex-minis{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;font-size:13px;color:var(--text-2)}
     .ex-minis .bad{color:var(--bad);font-weight:600}
     .ex-year{display:inline-flex}
+    label.check.sr-tick{display:inline-flex;justify-content:flex-end;align-items:center;min-height:0;color:var(--text-1);font-variant-numeric:tabular-nums}
     .ex-year select{height:36px;min-width:96px}
     table.data tr.ex-total td,table.data tr.ex-total th{font-weight:600;border-top:1px solid var(--border-strong);background:var(--surface-2)}
     @media (max-width:767px){
@@ -1272,7 +1273,10 @@ function defaultState(){
     cfCurrent: { add: [], drop: [], at: '' },
     // SPT pack (js/sptfiled.js, docs/v2-interfaces.md §3): the asset list of the tax return the owner filed,
     // per tax year, {year: {rows, at, file?}}; a removed year is a dated {deleted:true, at}. Private: never in code.
-    sptFiled: {}
+    sptFiled: {},
+    // SPT ticks per tax year (docs/v2-interfaces.md §3): `declared` is always the next return's ticks. When one
+    // changes, {year: {account: {was, at}}} keeps what it was before that year, so earlier years don't move.
+    sptTicks: {}
   };
 }
 
@@ -1361,6 +1365,7 @@ function codeRemapApply(s, map){
   for (const x of Object.values(s.income || {})) { if (!x || typeof x !== 'object') continue;
     if (x.account) x.account = val(x.account); if (x.incomeAccount) x.incomeAccount = val(x.incomeAccount); }
   if (s.declared) s.declared = rekey(s.declared);
+  for (const y of Object.keys(s.sptTicks || {})) s.sptTicks[y] = rekey(s.sptTicks[y]);
   for (const g of (Array.isArray(s.goals) ? s.goals : [])) if (g && Array.isArray(g.accounts)) g.accounts = g.accounts.map(val);
   for (const v of Object.values(s.catAccounts || {})) if (v && typeof v === 'object' && v.account) v.account = val(v.account);
   return n;
@@ -1501,6 +1506,17 @@ function mergeStates(remote, local){
   merged.calsBH = newerByKey(remote.calsBH, local.calsBH);   // Reported CALS (old typed Biaya Hidup, kept): per year, the newer `at` wins; a cleared year is a dated {deleted:true}
   merged.calsIn = newerByKey(remote.calsIn, local.calsIn);   // Reported CALS typed figures: per tax year, the newer `at` wins
   merged.sptFiled = newerByKey(remote.sptFiled, local.sptFiled);   // filed SPT list: per tax year, the newer `at` wins (the whole year's list)
+  merged.sptTicks = {};   // earlier years' SPT ticks: per year and account, the newer `at` wins
+  for (const y of new Set([...Object.keys(remote.sptTicks||{}), ...Object.keys(local.sptTicks||{})]))
+    merged.sptTicks[y] = newerByKey((remote.sptTicks||{})[y], (local.sptTicks||{})[y]);
+  // One device knows a filed return the other has not received yet: that return keeps the ticks of the
+  // device that knows it, whatever the other one ticked meanwhile.
+  for (const [knows, stale] of [[remote, local], [local, remote]]) {
+    const y = latestFiledSpt(knows); if (!y || y <= (latestFiledSpt(stale) || 0) || (latestFiledSpt(merged) || 0) < y) continue;   // (a list since removed no longer counts)
+    const next = merged.sptTicks[y+1] || (merged.sptTicks[y+1] = {}), kd = knows.declared || {}, sd = stale.declared || {};
+    for (const id of new Set([...Object.keys(kd), ...Object.keys(sd)]))
+      if (!((knows.sptTicks||{})[y+1]||{})[id] && (kd[id] !== false) !== (sd[id] !== false)) next[id] = { was: kd[id] !== false, at: entryAt(knows.sptFiled[y]) };
+  }
   // Cash flow's left-out accounts (kept for the separate cash flows) and its current-asset changes: one setting each, the newer `at` wins (a tie keeps this device's).
   merged.cfLeaveOut = (entryAt(local.cfLeaveOut) >= entryAt(remote.cfLeaveOut) ? local.cfLeaveOut : remote.cfLeaveOut) || { ids: [], at: '' };
   merged.cfCurrent = (entryAt(local.cfCurrent) >= entryAt(remote.cfCurrent) ? local.cfCurrent : remote.cfCurrent) || { add: [], drop: [], at: '' };
@@ -1931,8 +1947,8 @@ let SPEND_VIEW='tx';                 // the Spending page's view (UX §11.2): tx
 // Pages with tabs (UX §11.10f/g): page key → its tab keys (the first is the page's own). Each tab key is
 // also a way in: setTab('ledger') opens Entries on its General ledger tab, setTab('cals') Financial
 // statements on Reported CALS. A tab whose module did not load is left out by the page itself.
-const PAGE_TABS={bs:['bs','pl','cals','cf'],journals:['journals','ledger']};
-const PAGE_VIEW={bs:'bs',journals:'journals'};
+const PAGE_TABS={bs:['bs','pl','cals','cf'],journals:['journals','ledger'],sptreal:['sptreal','spt']};
+const PAGE_VIEW={bs:'bs',journals:'journals',sptreal:'sptreal'};
 function pageView(page){return PAGE_VIEW[page]||page;}
 function tabPageOf(t){for(const[p,v]of Object.entries(PAGE_TABS))if(v.includes(t))return p;return null;}
 let CARDS_SUB='current';             // current | history | fx
@@ -4548,8 +4564,19 @@ function renderNetWorthCharts(){
    v4.1; js/books.js may reuse these: toggleDeclared, accountDetailHTML, selectAccount, drawAccountChart) ── */
 /* Reported in the tax return (owner, 2026-12-10, UX §11.10e): reported unless the owner unticked it, so only an
    explicit false means not reported. The key stays STATE.declared (shared with the SPT pack and Reported CALS). */
-function isReported(id){return ((STATE&&STATE.declared)||{})[id]!==false;}
-function toggleDeclared(id,ev){if(ev)ev.stopPropagation();const d=STATE.declared||(STATE.declared={});d[id]=d[id]===false;scheduleDriveSave();renderAll();}
+// The latest tax year with a filed list, or null; the next return is the year after it (no list: last year's).
+function latestFiledSpt(s){const f=((s||STATE)||{}).sptFiled||{},ys=Object.keys(f).filter(y=>f[y]&&!f[y].deleted&&Array.isArray(f[y].rows)&&f[y].rows.length).map(Number);return ys.length?Math.max(...ys):null;}
+function nextSptYear(){const y=latestFiledSpt();return y?y+1:new Date().getFullYear()-1;}
+// Without a year, or for the next return or later: today's ticks. For an earlier year: the tick as it stood
+// before the first change made for a later return.
+function isReported(id,year){
+  const T=(STATE&&STATE.sptTicks)||{};
+  if(year!=null&&+year<nextSptYear())for(const y of Object.keys(T).map(Number).filter(y=>y>+year).sort((a,b)=>a-b)){const r=T[y]&&T[y][id];if(r)return r.was!==false;}
+  return ((STATE&&STATE.declared)||{})[id]!==false;
+}
+// Call before a tick changes: remembers what it was for the earlier years.
+function keepSptTick(id){const T=STATE.sptTicks||(STATE.sptTicks={}),y=String(nextSptYear()),m=T[y]||(T[y]={});if(!m[id])m[id]={was:isReported(id),at:new Date().toISOString()};}
+function toggleDeclared(id,ev){if(ev)ev.stopPropagation();keepSptTick(id);const d=STATE.declared||(STATE.declared={});d[id]=d[id]===false;scheduleDriveSave();renderAll();}
 function accountDetailHTML(id,li){
   const a=wAcc(id);if(!a)return emptyHTML('landmark','Select an account to see its history');
   const ms=wMonths(),v=wValue(a,li),pv=li>0?wValue(a,li-1):null,good=pv!=null&&(a.side==='asset'?v>=pv:v<=pv);
@@ -6460,6 +6487,7 @@ window.addEventListener('load', initAuth);
 <script src="js/checks.js"></script>
 <script src="js/extras.js"></script>
 <script src="js/sptfiled.js"></script>
+<script src="js/sptreal.js"></script>
 <script src="js/assistant.js"></script>
 </body>
 </html>

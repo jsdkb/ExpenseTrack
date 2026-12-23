@@ -95,10 +95,11 @@ imported by an older app version gains the new fields only when the next (newer)
 | `STATE.cfLeaveOut` | Cash flow (`js/cashflow.js`, 2026-12-14) | `{ids: [account codes], at}`: the accounts the owner ticked on 2026-12-14 to leave out of the everyday cash flow (big one-off costs). Since 2026-12-15 not used by the tab; kept for the separate cash flows planned next. Private: only in the state, never in code |
 | `STATE.cfCurrent` | Cash flow (`js/cashflow.js`, 2026-12-15) | `{add: [account codes], drop: [account codes], at}`: the owner's changes to the accounts the app counts as current assets (counted = found ∪ add − drop). Private: only in the state, never in code |
 | `STATE.sptFiled` | SPT pack, Last filed SPT (`js/sptfiled.js`, 2026-12-21) | `{[tax year 'YYYY']: {rows: [{id, kode, desc, number, holder, inst, location, acqYear, value (filed amount, whole rupiah), market (value now in the SPT or null), account (book account code or ''), note, bookRef? (a code from the import that is not an account)}], at, file?}}`: the asset list (harta) of the tax return the owner filed. Import from Excel (`spt-filed-<year>.xlsx`, sheets About + Filed SPT) or edit on the page; removing a year writes `{deleted: true, at}`. Private: only in the state, never in code |
+| `STATE.sptTicks` | SPT ticks per tax year (core; SPT vs Real, `js/sptreal.js`, 2026-12-23) | `{[year of the next return]: {[account code]: {was (bool), at}}}`. `STATE.declared` always holds the next return's ticks; before one changes, `keepSptTick(id)` stores what it was, once per year. `isReported(id, year)` reads an earlier year from the first later record, else `declared`. `latestFiledSpt()` / `nextSptYear()` give the years. Merged per year and account, newer `at` wins; when only one device has the latest filed list, that return keeps that device's ticks. Codes follow a re-code. |
 | `STATE.calsIn` | Reported CALS two-column calculation (`js/cals.js`, 2026-12-21) | `{[tax year 'YYYY']: {sptIncome, otherRep, otherReal, titipan, bhMonth, at}}` (whole rupiah or null): Pendapatan as declared in the SPT, Biaya Hidup per month for the Expected assets view (2026-12-22), Other income per column, Titipan uang (money held for someone else; typed in the Reported column, used in both). `sptHibah` may remain in older records but is no longer used: since 2026-12-22 Hibah comes from the Hibah accounts in both columns. Saving one field rewrites that year with a new `at`. Private: only in the state, never in code |
 | `STATE.calsBH` | Reported CALS (`js/cals.js`) | `{[year 'YYYY']: {amount: whole rupiah, at}}`: the owner's Biaya Hidup (living costs) per calendar year, typed on the Reported CALS page. Clearing a year writes the tombstone `{deleted: true, at}`. Private: only in the state (Drive appData), never in code |
 
-Defaults (`defaultState()`): `booksMeta: null, stmtFix: {}, cardMap: {}, budgets: {}, goals: [], calsBH: {}, cfLeaveOut: {ids: [], at: ''}, cfCurrent: {add: [], drop: [], at: ''}, sptFiled: {}, calsIn: {}`.
+Defaults (`defaultState()`): `booksMeta: null, stmtFix: {}, cardMap: {}, budgets: {}, goals: [], calsBH: {}, cfLeaveOut: {ids: [], at: ''}, cfCurrent: {add: [], drop: [], at: ''}, sptFiled: {}, sptTicks: {}, calsIn: {}`.
 Create `stmtFix.match` / `.added` / `.review` on first write.
 
 Merge rule for new keys (`mergeStates`, when two devices saved at once):
@@ -145,10 +146,10 @@ Pages:
   its Insights view, and stays reserved —, Credit cards 30; Net worth 10, Cash movements 20, Income 30, Accounts 40, Month-end 50). A `top` page with
   `order` below 10 comes first: Home is `order: 5`; Checks (js/checks.js) is `order: 40`. The
   resulting menu is Home · Spending · Credit cards · Checks · Wealth (Net worth, Cash movements, Income, Investment returns 35,
-  Accounts, Month-end, SPT pack 60) · Books (Chart of accounts, Entries, Financial statements, Trial
+  Accounts, Month-end, SPT 60) · Books (Chart of accounts, Entries, Financial statements, Trial
   balance, Periods, Audit trail) · Plan (Budgets, Goals); Settings sits in the sidebar footer.
 - Tabbed pages (2026-12-14, UX §11.10g), core `PAGE_TABS = {bs: ['bs','pl','cals','cf'], journals:
-  ['journals','ledger']}`, `PAGE_VIEW` (open tab per page, session) and `pageView(page)`,
+  ['journals','ledger'], sptreal: ['sptreal','spt']}` (SPT: SPT vs Real · SPT pack, 2026-12-23), `PAGE_VIEW` (open tab per page, session) and `pageView(page)`,
   `tabPageOf(tabKey)`. `tabAlias()` maps a tab key to its page when the page is registered;
   `setTab(tabKey)` opens the page on that tab (and switches tab when already on the page). Only the
   page keys are registered (`journals` = Entries, `bs` = Financial statements); `pl`, `cals`, `cf`,

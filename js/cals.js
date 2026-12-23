@@ -111,7 +111,9 @@
   }
 
   /* ── Reported: ticked in the Chart of accounts unless the owner unticked it ── */
-  const reported=c=>typeof isReported==='function'?isReported(c):(((typeof STATE==='object'&&STATE&&STATE.declared)||{})[c]!==false);
+  // For the end date's tax year (repYear, set by calsData): a return already filed keeps the ticks it had.
+  let repYear=null;
+  const reported=c=>typeof isReported==='function'?isReported(c,repYear):(((typeof STATE==='object'&&STATE&&STATE.declared)||{})[c]!==false);
 
   /* ── Biaya Hidup (the owner's figure per calendar year, private state) ── */
   function bhRec(year){const m=(typeof STATE==='object'&&STATE&&STATE.calsBH)||{},r=m[String(year)];return r&&!r.deleted&&Number.isFinite(r.amount)?r:null;}
@@ -211,7 +213,7 @@
   const codesOf=rows=>rows.map(r=>String(r.code));
   const fyOf=iso=>iso.slice(0,4)+'-01-01';
   function calsData(){
-    const{S,E}=calsDates();let a,b,p;
+    const{S,E}=calsDates();let a,b,p;repYear=+E.slice(0,4);
     try{
       a=ledgerLib.bs(null,S);b=ledgerLib.bs(null,E);
       p=S<E?ledgerLib.pl(null,D.addDays(S,1),E):{income:[],expense:[],totalIncome:0,totalExpense:0,net:0};

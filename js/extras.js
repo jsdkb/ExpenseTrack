@@ -411,11 +411,11 @@
     }
     const out={year,key,warn,month:mi>=0?ms[mi].month:null,mi};
     if(mi<0)return out;
-    const declared=STATE.declared||{},groups=W().groups;
+    const groups=W().groups;
     const gi=id=>{const i=groups.findIndex(g=>g.id===id);return i<0?99:i;};
     // Every account with a balance, suspended ones too (the tax return needs every balance; they get a badge).
     const rows=(typeof wAccountsAll==='function'?wAccountsAll():wAccounts()).map(a=>{const book=wValue(a,mi,'book'),market=a.side==='asset'?mkOf(a.id,out.month):null;
-      return{id:a.id,name:a.name,suspended:!!a.suspended,group:a.group,groupLabel:wGroup(a.group).label,side:a.side,ccy:a.ccy||'IDR',book,market,declared:declared[a.id]!==false};})
+      return{id:a.id,name:a.name,suspended:!!a.suspended,group:a.group,groupLabel:wGroup(a.group).label,side:a.side,ccy:a.ccy||'IDR',book,market,declared:isReported(a.id,year)};})
       .filter(r=>r.book||r.market).sort((a,b)=>gi(a.group)-gi(b.group)||a.id.localeCompare(b.id));
     out.assets=rows.filter(r=>r.side==='asset');out.liabs=rows.filter(r=>r.side!=='asset');
     const sum=(l,k)=>l.reduce((s,r)=>s+(r[k]||0),0);
@@ -435,7 +435,8 @@
   }
   X.sptData=sptData;
   X.sptYear=function(y){SPT_YEAR=+y;renderAll();};
-  const decl=(r)=>`<input type="checkbox" ${r.declared?'checked':''} onclick="toggleDeclared('${escAttr(r.id)}',event)" aria-label="Reported in tax return: ${escH(r.name)}" title="Reported in tax return">`;
+  const sptLocked=()=>latestFiledSpt()!=null&&SPT_YEAR<nextSptYear();   // a filed return keeps its ticks
+  const decl=(r)=>`<input type="checkbox" ${r.declared?'checked':''}${sptLocked()?' disabled':''} onclick="toggleDeclared('${escAttr(r.id)}',event)" aria-label="Reported in tax return: ${escH(r.name)}" title="${sptLocked()?`SPT ${SPT_YEAR} is filed: tick for SPT ${nextSptYear()} on SPT vs Real`:'Reported in tax return'}">`;
   function sptTable(id,list,withMarket,totalLabel,total,totalMarket){
     let body='',lastG=null;
     for(const r of list){
@@ -446,12 +447,14 @@
     return`<div class="table-wrap"><table class="data ex-rows" id="${id}"><thead><tr><th scope="col">Reported</th><th scope="col">Account</th><th scope="col">Currency</th><th scope="col" class="num">Dec balance (book)</th>${withMarket?'<th scope="col" class="num">Market</th>':''}</tr></thead>
       <tbody>${body}<tr class="ex-total"><td class="ex-full" colspan="3">${escH(totalLabel)}</td><td class="num amt" data-label="Book">${fmtIDR(total)}</td>${withMarket?`<td class="num amt" data-label="At market where recorded">${fmtIDR(totalMarket)}</td>`:''}</tr></tbody></table></div>`;
   }
+  // The head it shares with SPT vs Real: one SPT page with two tabs (js/sptreal.js).
+  const sptHead=(desc,actions)=>window.SPTREAL?SPTREAL.head(desc,actions):pageHead('SPT pack',desc,actions);
   function renderSpt(){
-    if(!W())return`${pageHead('SPT pack','Year-end balances for the annual tax return')}${wealthEmptyHTML()}`;
+    if(!W())return`${sptHead('Year-end balances for the annual tax return')}${wealthEmptyHTML()}`;
     if(SPT_YEAR==null)SPT_YEAR=defaultSptYear();
     const d=sptData(SPT_YEAR),years=sptYears();
     const sel=`<label class="ex-year"><span class="sr-only">Tax year</span><select class="input" aria-label="Tax year" onchange="EXTRAS.sptYear(this.value)">${years.map(y=>`<option value="${y}"${y===SPT_YEAR?' selected':''}>Tax year ${y}</option>`).join('')}</select></label>`;
-    const head=pageHead('SPT pack',`December ${SPT_YEAR} balances for the annual tax return`,
+    const head=sptHead(`December ${SPT_YEAR} balances for the annual tax return`,
       `${sel}<button class="btn btn-secondary" onclick="EXTRAS.sptDownload()"${d.mi<0?' disabled':''}>${ic('download')}Download Excel</button>${hideBtn()}`);
     const warn=d.warn==='none'?`<div class="banner warn" style="border-radius:var(--radius-sm);margin-bottom:12px;padding:10px 14px">${ic('triangle-alert')}<span class="msg">Your book has no months for ${SPT_YEAR} yet, so there are no year-end balances to show.</span></div>`
       :d.warn==='partial'?`<div class="banner warn" style="border-radius:var(--radius-sm);margin-bottom:12px;padding:10px 14px">${ic('triangle-alert')}<span class="msg">December ${SPT_YEAR} is not in your book yet. These are the balances at ${escH(monthLabel(d.month,true))}, the last month it has for ${SPT_YEAR}.</span></div>`:'';
@@ -462,7 +465,7 @@
       kpiCard({icon:'wallet',label:'Harta (assets)',value:kpiMoney(T.assets),sub:`<span class="vs">${d.assets.length} accounts${T.marketRows?` · <span class="amt">${fmtIDRShort(T.assetsMarket)}</span> at market where recorded`:''}</span>`}),
       kpiCard({icon:'receipt',label:'Utang (liabilities)',value:kpiMoney(T.liabs),sub:`<span class="vs">${d.liabs.length} accounts</span>`}),
       kpiCard({icon:'trending-up',label:'Net (book)',value:kpiMoney(T.net),sub:`<span class="vs">${escH(monthLabel(d.month,true))}</span>`}),
-      kpiCard({icon:'square-check',label:'Reported in tax return',value:`<span>${d.declaredCount}</span><span class="faint" style="font-size:16px"> of ${d.rowCount}</span>`,sub:`<span class="vs">untick the ones not reported below, or in the Chart of accounts</span>`}),
+      kpiCard({icon:'square-check',label:'Reported in tax return',value:`<span>${d.declaredCount}</span><span class="faint" style="font-size:16px"> of ${d.rowCount}</span>`,sub:`<span class="vs">${sptLocked()?'as it was for this return, already filed':'untick the ones not reported below, or in the Chart of accounts'}</span>`}),
     ].join('');
     const recvRows=d.recv.map(r=>`<tr><td class="merchant ex-full"><div class="merchant-name">${escH(r.name)}</div><div class="merchant-sub">${escH(r.id)}</div></td><td class="num amt" data-label="Balance">${fmtIDR(r.book)}</td>
       <td data-label="Non-zero since">${escH(monthLabel(r.since))}${r.atLeast?' <span class="badge">or earlier</span>':''}</td><td class="num" data-label="Age">${r.atLeast?'at least ':''}${r.age} month${r.age===1?'':'s'}</td></tr>`).join('');
@@ -526,5 +529,5 @@
     document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
     toast(`Saved ${name}`);
   };
-  registerPage({key:'spt',label:'SPT pack',icon:'file-text',group:'wealth',order:60,needs:'wealth',render:renderSpt});
+  X.renderSpt=renderSpt;   // the SPT pack tab of the SPT page (js/sptreal.js registers the page)
 })();

@@ -112,7 +112,7 @@ anywhere, and a home screen organised like a financial statement rather than a r
 | **Month-end Close** | Close status: positions vs books → journal entries → re-check → closed (the close runs in chat with Claude) | Snapshot `closes` | Phase 3 (shipped 2026-10-16) |
 | **Cash Movements** | Money in vs out per month, where it came from / went, accounts with statement tie-out, re-taggable transactions | `cash-movements.json` (`et-cash/1`) from the local bank-statement pipeline | Shipped 2026-10-22 |
 | **Income** | Income the user types in (date, payer, receiving account, income account), one Accurate voucher per receipt | Drive file (`income`) | Shipped 2026-11-03 |
-| **Investment returns**, **SPT pack** (Wealth group) | Cost vs market and return per holding; year-end assets/liabilities, receivables, currency exposure for the tax return | Snapshot | v2 |
+| **Investment returns**, **SPT** (Wealth group; tabs SPT vs Real · SPT pack, §11.12a) | Cost vs market and return per holding; year-end assets/liabilities, receivables, currency exposure for the tax return | Snapshot | v2 |
 | **Books** group | Chart of accounts, Entries (Journals · General ledger tabs), Financial statements (Balance sheet · Income statement · Reported CALS · Cash flow tabs), Trial balance, Periods, Audit trail (§11.10, §11.10e, §11.10f, §11.10g) | `books.json` (`et-books/1`) | v2 |
 | **Plan** group | Budgets (pace per category), Goals (§11.12) | Drive file (`budgets`, `goals`) | v2 |
 | **Settings** | Appearance (theme), categories & rules, auto-note rules, date-category rules, FX rates, data (sync, export, sign out), about | Scattered controls today | Phase 1 |
@@ -136,7 +136,7 @@ anywhere, and a home screen organised like a financial statement rather than a r
 │ ↗ Investment returns │
 │ ▤ Accounts           │
 │ ✓ Month-end Close    │
-│ ▧ SPT pack           │
+│ ▧ SPT                │
 │ ─ BOOKS ──────────── │  ← always (each page shows its own import step)
 │   Chart of accounts · Journals · General ledger ·
 │   Balance sheet · Reported CALS · Income statement ·
@@ -1780,6 +1780,29 @@ Home                                       [Book | Market]  [hide]
   same money listed twice). Import Excel (confirm sheet with rows, total and links; replaces that year's
   list) and Template / Download list in the card head; the SPT Excel gains About, Filed SPT and Filed vs
   book sheets when a list exists. Empty state: "No filed SPT for tax year N yet" with the steps.
+
+### 11.12a SPT vs Real (2026-12-23)
+
+**One SPT page with two tabs** (owner, 2026-12-23: "Combine them into tabs like the financial
+statements"): Wealth › **SPT** (key `sptreal`, icon `file-text`, last in the group), a `seg` under the
+page head, **SPT vs Real** first, then **SPT pack** (tab key `spt`, §11.12). The menu opens the first tab.
+Each tab keeps its own actions in the head. SPT vs Real (`js/sptreal.js`) answers:
+*"What did I file, what will I report next, and what do I actually own?"*
+- **Three names, one meaning each.** *Filed SPT* = the filed list, latest year. *Next SPT* = the ticked
+  accounts at today's balance, for the year after the filed one. *Real* = every asset in the book, ticked
+  or not, at book value. Piutang is in neither Next SPT nor Real.
+- **KPIs:** Filed SPT · Next SPT · Real · Real, not in Next SPT.
+- **From your SPT to what you own** (`span-7`): filed total, then only the steps that are not zero (filed
+  Piutang, filed rows with no account, filed amount differs from the book, balances moved, not in the
+  filed SPT, new since filing), then Real and a check row ("Adds up", or "Off by …" in `--bad`).
+- **From real assets to net worth** (`span-5`): Real + Piutang − Debts = Net worth (the Net worth page's
+  book figure). Titipan uang is listed last and not counted.
+- **Account by account:** Account · Filed SPT · Next SPT (tick and amount, or "Not reported") · Real ·
+  Real − filed · What the app sees (one badge). `All · Gaps only` switch; totals always cover all accounts.
+  Filed rows with no account close the table. Phones use the stacked `ex-rows` layout.
+- **Ticks per year:** a change counts for the next return onwards. Years already filed keep the ticks
+  they had, and their boxes on the SPT pack are disabled.
+- Without a filed list: "Add your last filed SPT first", with a button to the SPT pack.
 
 ### 11.13 Ask Claude — the assistant (v5, 2026-11-12)
 

@@ -45,10 +45,10 @@
   // A code (or old Accurate code, or exact account name) → the account's code in this book, or ''.
   function resolve(text){
     const s=String(text==null?'':text).trim();if(!s)return'';
-    if(typeof wAcc==='function'&&wAcc(s))return s;
+    if(typeof wAcc==='function'&&wAcc(s))return wAcc(s).side==='asset'?s:'';   // a filed asset never links to a debt
     let accs=[];try{accs=(BOOKS()||{}).accounts||[];}catch(_){}
     const old=accs.find(a=>a.oldCode&&String(a.oldCode)===s);
-    if(old&&wAcc(old.id))return old.id;
+    if(old&&wAcc(old.id)&&wAcc(old.id).side==='asset')return old.id;
     const low=s.toLowerCase(),byName=assetAccounts().filter(a=>String(a.name||'').trim().toLowerCase()===low);
     return byName.length===1?byName[0].id:'';
   }
@@ -72,7 +72,7 @@
     const by=new Map(),unlinked=[];
     for(const x of rows){
       const a=x.account?wAcc(x.account):null;
-      if(!a){unlinked.push(x);continue;}
+      if(!a||a.side!=='asset'){unlinked.push(x);continue;}
       const g=by.get(a.id)||{id:a.id,name:a.name,group:a.group,groupLabel:wGroup(a.group).label,side:a.side,suspended:!!a.suspended,rows:[],filed:0};
       g.rows.push(x);g.filed+=x.value;by.set(a.id,g);
     }
