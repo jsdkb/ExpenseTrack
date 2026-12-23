@@ -319,7 +319,7 @@
         ${r1('titipan','− Titipan uang',`Money in your accounts that belongs to someone else · ${escH(year)} (type it)`,inp('titipan',`Titipan uang ${year}`))}
         ${r1('actual','= Actual harta','',one(exp.actual),'bk-tot')}
         ${r1('diff','Difference','',one(exp.diff,diffCls),'bk-grand')}
-      </tbody></table></div>
+      </tbody>${exp.diff==null||rep.bh==null?'':`<tfoot><tr id="clTie" data-c="tie" data-ok="${Math.round(exp.diff-(exp.bhT-rep.bh))===0?1:0}"><td><div class="merchant-name">Check against the Biaya Hidup view</div><div class="merchant-sub">Your Biaya Hidup ${escH(fmtIDR(exp.bhT))} − left over there ${escH(fmtIDR(rep.bh))} − Difference</div></td>${B.checkCell(exp.diff-(exp.bhT-rep.bh))}</tr></tfoot>`}</table></div>
       <div class="help err cl-bhmsg" id="clInErr" role="alert" hidden>${ic('triangle-alert','s16')}<span></span></div>${miss}
       <p class="help cl-note">Difference = actual − expected. Above zero: you hold more than the SPT figures and your Biaya Hidup explain; below zero: less. Typed figures are shared with the Biaya Hidup view and save when you leave the field or press Enter.</p></section>`;
   }

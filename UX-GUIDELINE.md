@@ -83,7 +83,7 @@ anywhere, and a home screen organised like a financial statement rather than a r
 | Topic | Decision | Why |
 |---|---|---|
 | Direction | "Calm private-banking" (v1.1) — dark, sleek cards; restrained colour; statement-style home | v1.0 "calm terminal" + bold branding read as gamer; user asked for more professional (2026-10-16) |
-| Primary accent | Blue-violet | Closest to the reference; user's choice |
+| Primary accent | EO ink (neutral, since 2026-12-22; blue-violet before) | Owner: follow EO's colour tone |
 | Navigation | Web: left sidebar. Mobile: bottom tab bar | Best usability for 4–5 top-level sections: always visible, one thumb-tap away. Hamburger menus measurably reduce navigation use |
 | Feel / density | Balanced | User's choice: generous cards, but the key numbers and lists visible without much scrolling |
 | Theme | Dark default + manual light toggle in Settings | User's choice |
@@ -233,45 +233,54 @@ Names are semantic (what it's *for*), never literal (what colour it *is*).
 
 ### 5.1 Colour — surfaces & text
 
+**Colour tone since 2026-12-22 (owner: "follow EO colour tone"):** the owner's EO Ledger dashboard —
+neutral graphite in dark, cool grey in light, no brand hue. The accent is EO's "ink" (light grey on dark,
+near-black on light). Category and chart-series colours (§5.4) are data colours and stay as they are.
+
 | Token | Dark (default) | Light | Use |
 |---|---|---|---|
-| `--bg` | `#0A0A0F` | `#F6F6F9` | App background |
-| `--bg-nav` | `#0E0E14` | `#FFFFFF` | Sidebar, bottom bar, top bar |
-| `--surface-1` | `#13131A` | `#FFFFFF` | Cards |
-| `--surface-2` | `#1A1A23` | `#F0F0F5` | Inputs, hover, nested panels, table header |
-| `--surface-3` | `#20202B` | `#FFFFFF` | Popovers, menus, sheets, tooltips |
-| `--border` | `rgba(255,255,255,0.06)` | `rgba(10,10,20,0.08)` | Card and divider lines |
-| `--border-strong` | `rgba(255,255,255,0.12)` | `rgba(10,10,20,0.16)` | Inputs, focused/selected outlines |
-| `--text-1` | `#F4F4F7` | `#0E0E14` | Primary text, numbers |
-| `--text-2` | `#A1A1AE` | `#4B4B57` | Secondary text, descriptions |
-| `--text-3` | `#8A8A98` | `#6B6B78` | Labels, axis ticks, timestamps (≥4.5:1 on every surface) |
-| `--scrim` | `rgba(0,0,0,0.6)` | `rgba(10,10,20,0.35)` | Behind sheets and modals |
+| `--bg` | `#0E1013` | `#DCDCE1` | App background |
+| `--bg-nav` | `#121418` | `#EEEEF1` | Sidebar, bottom bar, top bar |
+| `--surface-1` | `#171A1F` | `#F7F7F9` | Cards |
+| `--surface-2` | `#1E2127` | `#ECECEF` | Inputs, hover, nested panels, table header |
+| `--surface-3` | `#23272E` | `#FFFFFF` | Popovers, menus, sheets, tooltips |
+| `--border` | `rgba(255,255,255,0.10)` | `rgba(0,0,0,0.075)` | Card and divider lines |
+| `--border-strong` | `rgba(255,255,255,0.16)` | `rgba(0,0,0,0.14)` | Inputs, focused/selected outlines |
+| `--text-1` | `#E6E9EE` | `#17171A` | Primary text, numbers |
+| `--text-2` | `#A3AAB5` | `#4E4E55` | Secondary text, descriptions |
+| `--text-3` | `#8F96A1` | `#606068` | Labels, axis ticks, timestamps (≥4.5:1 on every surface) |
+| `--scrim` | `rgba(0,0,0,0.6)` | `rgba(20,20,30,0.35)` | Behind sheets and modals |
 
 Dark mode shows depth with **lighter surfaces, not shadows**. Only `--surface-3` items get a shadow:
-`0 12px 32px rgba(0,0,0,0.5)` (dark) / `0 12px 32px rgba(20,20,40,0.12)` (light).
+`0 18px 50px rgba(0,0,0,0.55)` (dark) / `0 18px 50px rgba(20,20,30,0.22)` (light).
 
 ### 5.2 Colour — accent & brand
 
 | Token | Dark | Light | Use |
 |---|---|---|---|
-| `--accent` | `#5B5BF0` | `#4F46E5` | Primary button fill, active pill, toggles (white text passes 4.5:1) |
-| `--accent-hover` | `#6C6CFF` | `#4338CA` | Hover/pressed fill |
-| `--accent-text` | `#9A9AFF` | `#4338CA` | Links, active nav label, accent text on dark surfaces |
-| `--accent-soft` | `rgba(108,108,255,0.14)` | `rgba(79,70,229,0.10)` | Active nav background, selected chip |
-| `--grad-primary` | `linear-gradient(135deg,#3B82F6 0%,#7C5CFF 100%)` | same | Retired in v1.1 — charts and progress bars use solid `--accent` (fill at 16% fading to 0) |
-| `--brand-panel` | `#0C0D14` + 1px ledger grid at 4% | same (the panel stays dark in both themes) | Sign-in left panel only (§11.1). v1.1 removed `--grad-brand` |
+| `--accent` | `#D5DAE2` | `#17171A` | Primary button fill, active pill, toggles (EO ink) |
+| `--on-accent` | `#0E1013` | `#FFFFFF` | Text and icons on `--accent` (never a fixed `#fff`) |
+| `--accent-hover` | `#E6E9EE` | `#2C2C31` | Hover/pressed fill |
+| `--accent-text` | `#D5DAE2` | `#17171A` | Links, active nav label |
+| `--accent-soft` | `rgba(213,218,226,0.12)` | `rgba(23,23,26,0.08)` | Active nav background, selected chip |
+| `--grad-primary` | `linear-gradient(135deg,#2C364C 0%,#3B475F 100%)` | same | Avatar only (EO's slate "anchor") |
+| `--brand-panel` | `#0E1013` + 1px ledger grid at 4% | same (the panel stays dark in both themes) | Sign-in left panel only (§11.1) |
+
+Swipe actions on the mobile list use fixed fills with white text in both themes: note `#2C364C`,
+category `#3A3F4A`, split `#55555C`, delete `#A32020`.
 
 ### 5.3 Colour — semantic
 
 | Token | Dark | Light | Soft background (dark / light) |
 |---|---|---|---|
-| `--good` | `#34D399` | `#047857` | `rgba(52,211,153,0.14)` / `rgba(4,120,87,0.10)` |
-| `--bad` | `#F87171` | `#B91C1C` | `rgba(248,113,113,0.14)` / `rgba(185,28,28,0.10)` |
-| `--warn` | `#FBBF24` | `#92400E` | `rgba(251,191,36,0.14)` / `rgba(146,64,14,0.10)` |
+| `--good` | `#6FCB9A` | `#17693F` | `rgba(111,203,154,0.14)` / `rgba(28,122,74,0.10)` |
+| `--bad` | `#EE8A84` | `#A32020` | `rgba(238,138,132,0.14)` / `rgba(163,32,32,0.10)` |
+| `--warn` | `#E9B45B` | `#7A4F00` | `rgba(233,180,91,0.12)` / `rgba(245,194,75,0.22)` |
+| `--info` | `#9DB4D8` | `#2C4F82` | `rgba(157,180,216,0.14)` / `rgba(44,79,130,0.10)` |
 
-Light `--bad` / `--warn` were darkened from `#DC2626` / `#B45309` during implementation (2026-10-15):
-the originals measured 4.25:1 and 4.42:1 on `--surface-2`, below the 4.5:1 floor in §16.
-| `--info` | `#60A5FA` | `#2563EB` | `rgba(96,165,250,0.14)` / `rgba(37,99,235,0.10)` |
+All of them measure ≥4.5:1 on every surface in their theme (light `--good` darkened from EO's `#1C7A4A`,
+which measured 3.9:1 on `--bg`). Before 2026-12-22 the app used a blue-violet accent (`#5B5BF0` /
+`#4F46E5`) on blue-black surfaces.
 
 **Meaning rule:** colour the *consequence*, not the direction.
 
